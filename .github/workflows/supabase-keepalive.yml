@@ -24,7 +24,7 @@ jobs:
           sparse-checkout: bible-reader.html
           sparse-checkout-cone-mode: false
 
-      # URL and key come from the page itself (the public anon key already shipped
+      # URL and key come from the page itself (the public publishable key already shipped
       # to every browser), so a key rotation in the page is picked up automatically.
       - name: Ping Supabase
         run: |
@@ -36,7 +36,7 @@ jobs:
           # RLS returns no rows to an anonymous caller, but the query still reaches Postgres.
           code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
             "$url/rest/v1/highlights?select=id&limit=1" \
-            -H "apikey: $key" -H "Authorization: Bearer $key")
+            -H "apikey: $key")
           echo "HTTP $code: $(head -c 200 body.txt)"
           if [ "$code" != "200" ]; then
             echo "::error::Supabase answered HTTP $code. If the project is paused, restore it in the Supabase dashboard."

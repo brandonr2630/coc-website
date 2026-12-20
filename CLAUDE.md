@@ -21,7 +21,7 @@ Static HTML/CSS/JS church site. No build system or bundler — files deployed as
 
 ## Backends
 
-- **Supabase** — highlights persistence + user auth (anonymous, email/password, Google OAuth PKCE). Project: `COC Website` · ID `bxdenfhpmbsxvaqoxyei` · region `us-east-1`.
+- **Supabase** — highlights persistence + user auth (anonymous, email/password, Google OAuth PKCE). Project: `coc-bible-project` · ID `buiimjkexunoowtxwrld` (church-owned account, since 2026-12-20; the old `COC Website` project `bxdenfhpmbsxvaqoxyei` in the Terran Group org is retired).
 - **bolls.life API** — NKJV text (copyrighted; never cached)
 - **bible.helloao.org** — additional commentaries (John Gill, Keil-Delitzsch, Tyndale); cached in localStorage
 

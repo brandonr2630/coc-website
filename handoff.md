@@ -4,7 +4,7 @@
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
-> ⚠️ **Supabase pauses when idle.** `COC Website` was found paused on 2026-10-18 and again on 2026-12-20. The 2026-12-20 restore was **refused**: the owner's account is at the free plan's 2-active-project limit, so another project must be paused/deleted, or this one upgraded, before it can come back. Since 2026-12-20 the **`Supabase keep-awake`** workflow (`.github/workflows/supabase-keepalive.yml`) reads one row every 3 days to stop it idling; a failed run emails the repo owner. If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
+> ⚠️ **Supabase pauses when idle.** `COC Website` was found paused on 2026-10-18 and again on 2026-12-20. The 2026-12-20 restore was **refused**: the owner's account is at the free plan's 2-active-project limit, so the reader was moved to a new church-owned project, `coc-bible-project` (`buiimjkexunoowtxwrld`). Highlights and accounts in the old project were **not** migrated (the old project still holds them while paused; a dashboard backup download is the way to recover them if ever needed). Since 2026-12-20 the **`Supabase keep-awake`** workflow (`.github/workflows/supabase-keepalive.yml`) reads one row every 3 days to stop it idling; a failed run emails the repo owner. If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
 
 ---
 
@@ -17,7 +17,7 @@
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
 | Service worker | `service-worker.js` line 7 · **current: `coc-bible-v77`** |
-| Supabase project | `COC Website` · ID `bxdenfhpmbsxvaqoxyei` · region `us-east-1` |
+| Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
 
