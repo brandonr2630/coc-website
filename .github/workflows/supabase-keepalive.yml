@@ -1,0 +1,44 @@
+name: Supabase keep-awake
+
+# Free Supabase projects pause after about a week with no activity, which breaks
+# sign-in and highlights on the live reader. This makes one tiny read every
+# 3 days so the project never sits idle that long. If the request fails (the
+# project is already paused, or the key changed), the job fails and GitHub
+# emails the repo owner, which is the alert.
+
+on:
+  schedule:
+    - cron: '17 9 */3 * *'   # 09:17 UTC on days 1, 4, 7, ... of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: bible-reader.html
+          sparse-checkout-cone-mode: false
+
+      # URL and key come from the page itself (the public anon key already shipped
+      # to every browser), so a key rotation in the page is picked up automatically.
+      - name: Ping Supabase
+        run: |
+          url=$(sed -n "s/.*const SUPA_URL *= *'\([^']*\)'.*/\1/p" bible-reader.html | head -n 1)
+          key=$(sed -n "s/.*const SUPA_KEY *= *'\([^']*\)'.*/\1/p" bible-reader.html | head -n 1)
+          if [ -z "$url" ] || [ -z "$key" ]; then
+            echo "::error::SUPA_URL / SUPA_KEY not found in bible-reader.html"; exit 1
+          fi
+          # RLS returns no rows to an anonymous caller, but the query still reaches Postgres.
+          code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
+            "$url/rest/v1/highlights?select=id&limit=1" \
+            -H "apikey: $key" -H "Authorization: Bearer $key")
+          echo "HTTP $code: $(head -c 200 body.txt)"
+          if [ "$code" != "200" ]; then
+            echo "::error::Supabase answered HTTP $code. If the project is paused, restore it in the Supabase dashboard."
+            exit 1
+          fi

@@ -4,7 +4,7 @@
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
-> ⚠️ **Supabase pauses when idle.** `COC Website` was `INACTIVE` (paused) on 2026-10-18 and was restored the same day (status `COMING_UP`). If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
+> ⚠️ **Supabase pauses when idle.** `COC Website` was found paused on 2026-10-18 and again on 2026-12-20. The 2026-12-20 restore was **refused**: the owner's account is at the free plan's 2-active-project limit, so another project must be paused/deleted, or this one upgraded, before it can come back. Since 2026-12-20 the **`Supabase keep-awake`** workflow (`.github/workflows/supabase-keepalive.yml`) reads one row every 3 days to stop it idling; a failed run emails the repo owner. If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
 
 ---
 
@@ -21,12 +21,7 @@
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
 
-> **SW bump rule:** always read the version from `origin/master`, never from the local file.
-> ```bash
-> git fetch origin master
-> current=$(git show origin/master:service-worker.js | grep -oP "coc-bible-v\K\d+")
-> sed -i "s/coc-bible-v[0-9]*/coc-bible-v$((current + 1))/" service-worker.js
-> ```
+> **SW bump rule:** run `.github/scripts/bump-sw.sh` (Git Bash on Windows). It reads the version from `origin/master`, never the local file, and sets master + 1, so re-running it is safe.
 
 ---
 
@@ -263,7 +258,7 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 
 ### Deploy Checklist
 
-1. **Bump SW** — use the one-liner from Quick Reference (reads from `origin/master` to avoid conflicts)
+1. **Bump SW** — `.github/scripts/bump-sw.sh` (reads from `origin/master` to avoid conflicts)
 2. `git add bible-reader.html service-worker.js [any new .json files]`
 3. `git commit -m "feat/fix(bible-reader): ..."`
 4. `git push origin <branch>` → open PR (branch protection requires PR on `master`)
@@ -727,7 +722,7 @@ coc-website/
 - **`handoff.md`** — Quick Reference, Architecture, Feature Status, Known Issues, Runbooks (stays current)
 - **`CHANGELOG.md`** — full session history (append-only, never needs restructuring)
 
-### 2 — Automate the SW bump
+### 2 — Automate the SW bump *(done 2026-12-20 — `.github/scripts/bump-sw.sh`)*
 The bash one-liner in Quick Reference works but requires manual copy-paste every session. A 10-line shell script (`scripts/bump-sw.sh`) checked into the repo would make it a single command and prevent the "forgot to bump" error that has caused multiple extra PRs.
 
 ### 3 — Add the Supabase schema to this file *(done — see Highlights & Auth)*

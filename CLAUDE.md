@@ -8,11 +8,9 @@ Static HTML/CSS/JS church site. No build system or bundler — files deployed as
 
 - **`index.html`** — main site page
 - **`bible-reader.html`** (~8500 lines) — entire Bible reader app (inline CSS + JS)
-- **`service-worker.js`** — PWA offline; network-first for pages/`service-worker.js`, cache-first for JSON data; network-only for `bolls.life` and Google Fonts. Current `CACHE` name: `coc-bible-v52`. **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
+- **`service-worker.js`** — PWA offline; network-first for pages/`service-worker.js`, cache-first for JSON data; network-only for `bolls.life` and Google Fonts. Current `CACHE` name: see `service-worker.js` line 7. **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
   ```bash
-  git fetch origin master
-  current=$(git show origin/master:service-worker.js | grep -oP "coc-bible-v\K\d+")
-  sed -i "s/coc-bible-v[0-9]*/coc-bible-v$((current + 1))/" service-worker.js
+  .github/scripts/bump-sw.sh
   ```
 - **`BIBLE TRANSLATIONS/`** — JSON translation files (kjv, asv, web, lsv, ylt, lxxe, kjvs, asvs, rvr09, hebrew, greek-nt)
 - **`COMMENTARIES/`** — JSON commentary files (adam-clarke, matthew-henry, jamieson-fausset-brown)
