@@ -8,6 +8,17 @@ const b64url = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
 export class FakeSupabase {
   constructor() { this.users = new Map(); this.rows = []; this.signups = 0; this.requests = []; }
 
+  // A signed-up (non-anonymous) account; its password is always 'correct horse'
+  addAccount(email) {
+    const id = '11111111-0000-4000-8000-' + String(this.users.size + 1).padStart(12, '0');
+    const user = { id, aud: 'authenticated', role: 'authenticated', is_anonymous: false, email,
+                   identities: [{ provider: 'email', identity_data: { email } }], app_metadata: { provider: 'email' },
+                   user_metadata: {}, created_at: new Date().toISOString() };
+    this.users.set(id, user);
+    return user;
+  }
+  userByEmail(email) { return [...this.users.values()].find(u => u.email === email) || null; }
+
   token(user) {
     const now = Math.floor(Date.now() / 1000);
     return `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: user.id, role: 'authenticated', aud: 'authenticated',
@@ -47,6 +58,12 @@ export class FakeSupabase {
       this.users.set(id, user);
       return json(200, this.session(user));
     }
+    if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+      const { email, password } = JSON.parse(req.postData() || '{}');
+      const user = this.userByEmail(email);
+      if (!user || password !== 'correct horse') return json(400, { error: 'invalid_grant', error_description: 'Invalid login credentials' });
+      return json(200, this.session(user));
+    }
     if (path === '/auth/v1/token') {
       const id = (JSON.parse(req.postData() || '{}').refresh_token || '').replace(/^r-/, '');
       const user = this.users.get(id);
@@ -71,11 +88,14 @@ export class FakeSupabase {
       if (req.method() === 'POST') {   // upsert on (user_id, book, chapter, verse)
         const body = [].concat(JSON.parse(req.postData() || '[]'));
         if (body.some(r => !user || r.user_id !== user.id)) return json(403, { message: 'new row violates row-level security policy' });
+        const keepExisting = /resolution=ignore-duplicates/.test(req.headers()['prefer'] || '');
+        const written = [];
         body.forEach(r => {
           const i = this.rows.findIndex(x => x.user_id === r.user_id && x.book === r.book && x.chapter === r.chapter && x.verse === r.verse);
-          if (i >= 0) this.rows[i] = { ...this.rows[i], ...r }; else this.rows.push({ id: 'h' + this.rows.length, ...r });
+          if (i >= 0) { if (!keepExisting) { this.rows[i] = { ...this.rows[i], ...r }; written.push(this.rows[i]); } }
+          else { const row = { id: 'h' + this.rows.length, ...r }; this.rows.push(row); written.push(row); }
         });
-        return json(201, wantsRows ? body : undefined);
+        return json(201, wantsRows ? written : undefined);   // like Postgres: skipped rows are not returned
       }
       if (req.method() === 'PATCH') {
         const patch = JSON.parse(req.postData() || '{}');
