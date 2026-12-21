@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v84`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v85`** (data in `coc-bible-data-v1`, kept across bumps) |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -245,7 +245,7 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 | 🟠 MEDIUM | Event listeners never removed on navigation | Memory leak after 20+ navigations on mobile | 2 h | Open |
 | 🟠 MEDIUM | Interlinear loads `hebrew.json` (31 MB) / `greek-nt.json` (21 MB) whole into memory | Can crash low-end phones | 3 h | Open |
 | 🟠 MEDIUM | Large JSONs still go through the worker's Cache Storage: `hebrew.json` 31 MB, `isbe.json` 27 MB, `greek-nt.json` 21 MB, `bsb.json` 13 MB. #123 showed this fails on phones for the commentaries | Likely "Failed to fetch" on phones for ISBE / interlinear / BSB — **unverified** | 1 h + device test | Open |
-| 🟠 MEDIUM | Every SW version bump deletes the whole cache, data included | Offline readers lose translations and plates until next online visit | 2 h (separate versioned data cache) | Open |
+| ~~🟠 MEDIUM~~ | ~~Every SW version bump deletes the whole cache, data included~~ | — | — | **Fixed session 36g (v85)** — separate `coc-bible-data-v1` |
 | 🟡 LOW | Commentaries are network-only since #123 | Adam Clarke / Matthew Henry / JFB not available offline (HTTP cache only) | — | Accepted trade-off |
 | ~~🟠 MEDIUM~~ | ~~No request cancellation on rapid chapter nav~~ | — | — | **Fixed (#97)** — parallel/commentary/interlinear renderers and the main error path now honour `renderToken` |
 | ~~🟡 LOW~~ | ~~NKJV word search disabled~~ | — | — | **Fixed (#121)** — code read `data.verses`, bolls returns `results` (128/page). Residual risk: bolls.life 429 rate limit on heavy searches |
@@ -305,6 +305,20 @@ Then in `bible-reader.html`:
 ## Sessions
 
 Sessions are listed newest-first. Each entry captures what shipped; root-cause detail lives in git commit messages and PR descriptions.
+
+---
+
+### Session 36g — 2026-12-21 · Service worker allow-list, lasting data cache, deploy follow-up
+
+**SW v84 → v85**
+
+- **Allow-list** (`classify()` in `service-worker.js`). The worker handles only same-site GETs and the exact pinned CDN builds (`supabase-js@2.118.0`, `docx@8.5.0`); everything else gets no `respondWith` (browser default). Replaces the old "cache everything except `NETWORK_ONLY`", which is how Supabase responses ended up cached (#127). The three big commentaries still bypass the worker.
+- **`DATA_CACHE` = `coc-bible-data-v1`** for `*.json`, `*.webp`, `/plates/…` and the pinned libraries. **Not deleted on a version bump**, so offline readers keep translations (was a Known Issue). On first activation, data entries in old `coc-bible-vN` caches are moved across. Bump `DATA_CACHE` only if its format changes.
+- **Daily re-check of data**: cache first; in the background, at most once a day per file (7 days if the host sends no validators), a conditional request (`If-None-Match` / `If-Modified-Since`). 304 → just record the time (`/__sw-checked__` entry in `DATA_CACHE`); 200 → replace the cached copy, used from the next load.
+- **`.github/workflows/deploy-followup.yml`** (runs after every "Deploy to cPanel"): on success, checks the live `service-worker.js` version matches the deployed commit (5 tries, 30 s apart) and logs `kjv.json` headers (shows whether GreenGeeks sends ETag/Last-Modified — check the first run's log); on failure of a **push** deploy, waits 15 min and starts one full redeploy (`gh workflow run`), never retrying a manual/retried run, so it can't loop. The deploy itself lives in `brandonr2630/projects` (out of this repo's reach), so retries inside the rsync step aren't possible from here.
+- **Version numbering stays manual** (`bump-sw.sh`); automatic numbering would need the shared deploy workflow to rewrite files. The PR static check enforces the bump.
+- **Tests** (`specs/service-worker.spec.js`, 5): offline after one visit incl. another chapter; nothing outside the allow-list cached; a new version replaces the app cache and keeps data; a changed data file is picked up by the conditional check; an unchanged file costs one 304 and none within the day. The test server now sends ETag/Last-Modified and answers 304, and serves the worker under another version when the `sw_version` cookie is set (Playwright can't intercept the worker update check). Against the old worker 4 of 5 fail.
+- Known Issues updated: "Every SW version bump deletes the whole cache" fixed.
 
 ---
 
