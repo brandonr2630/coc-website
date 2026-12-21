@@ -1812,6 +1812,15 @@
     .notes-title-input::placeholder { color: var(--charcoal-light); font-style: italic; }
     .notes-date { font-size: 0.72rem; color: var(--charcoal-light); white-space: nowrap; }
 
+    .notes-sync-status {
+      background: none; border: none; padding: 0; margin-left: 8px; white-space: nowrap; cursor: default;
+      font: 600 0.72rem 'Nunito', sans-serif; color: var(--charcoal-light);
+    }
+    .notes-sync-status[data-state="local"], .notes-sync-status[data-state="error"] { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+    .notes-sync-status[data-state="synced"] { color: var(--green-dark); }
+    .notes-sync-status[data-state="synced"]::before { content: '✓ '; }
+    .notes-sync-status[data-state="error"] { color: #b45309; }
+
     /* ── Notes document (Tiptap) ── */
     .notes-editor { flex: 1; overflow-y: auto; padding: 6px 18px 40px; }
     .notes-editor .ProseMirror {
@@ -5364,6 +5373,9 @@ async function initAuth() {
       if (isAnon) loadHighlights();
       // Outside this callback: awaiting Supabase calls inside onAuthStateChange can deadlock
       else setTimeout(async () => {
+        // The notes code is in a later <script>; on a fast load sign-in can finish first. It then
+        // catches up by itself when it runs (see notesInit's caller), so only call it if it exists.
+        if (typeof notesOnSignedIn === 'function') notesOnSignedIn(u);
         const kept = await carryOverHighlights(u);
         await loadHighlights();
         if (kept) setTimeout(() => showAuthToast(`Kept ${kept} highlight${kept === 1 ? '' : 's'} from before you signed in ✓`), 1500);
@@ -5465,11 +5477,14 @@ function updateAuthUI() {
 }
 
 async function signOut() {
+  const leavingUser = currentAuthUser && !isAnonUser(currentAuthUser) ? currentAuthUser.id : null;
+  if (leavingUser) await notesBeforeSignOut();
   hasRealUser = false;
   const { error } = await supa.auth.signOut();
   // supabase-js clears the local session even when the server call fails, so carry on either way
   if (error) console.error('[auth] sign-out failed on the server', error);
   currentAuthUser = null;
+  if (leavingUser) notesAfterSignOut(leavingUser);
   Object.keys(HIGHLIGHT_CACHE).forEach(k => delete HIGHLIGHT_CACHE[k]);
   applyHighlightsToPage();
   updateAuthUI();
@@ -8549,6 +8564,8 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
       <div class="notes-session-info">
         <input class="notes-title-input" id="notes-title" type="text" placeholder="Session title…" oninput="notesUpdateTitle(this.value)">
         <span class="notes-date" id="notes-date"></span>
+        <button type="button" class="notes-sync-status" id="notes-sync-status" data-state="local"
+                onclick="if (this.dataset.state === 'local') openAuthModal('signin'); else if (this.dataset.state === 'error') notesSync({ pull: true });">On this device · Sign in to sync</button>
       </div>
       <div class="notes-search-box" id="notes-search-box">
         <input type="text"
@@ -8682,7 +8699,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
 
   function notesInit() {
     const all = notesAll();
-    const open = all.find(s => !s.closed);
+    const open = all.find(s => !s.closed && notesVisible(s));
     notesSession = open || notesNewObj();
     notesMigrate(notesSession);
     if (!open) { all.unshift(notesSession); lsSet(NOTES_KEY, JSON.stringify(all)); }
@@ -8690,7 +8707,8 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
 
   function notesNewObj() {
     return { id: 'n' + Date.now(), title: '', date: todayDate(), translation: currentTranslation,
-             closed: false, v: 2, doc: { type: 'doc', content: [{ type: 'paragraph' }] } };
+             closed: false, v: 2, doc: { type: 'doc', content: [{ type: 'paragraph' }] },
+             owner: notesRealUserId(), updatedAt: Date.now() };
   }
 
   // ── Scripture blocks ──
@@ -8878,6 +8896,16 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     });
   }
 
+  function notesExtensions(T) {
+    return [
+      T.StarterKit.configure({ heading: { levels: [2, 3] }, code: false, codeBlock: false, link: false }),
+      T.Highlight,
+      T.Placeholder.configure({ placeholder: 'Write your notes… To quote scripture, select verses in the reader and tap Notes.' }),
+      notesScriptureNode(T),
+      notesSearchExtension(T),
+    ];
+  }
+
   function notesEnsureEditor() {
     if (notesEditor && notesEditorSessionId === notesSession.id) return Promise.resolve(notesEditor);
     if (notesEditorPromise) return notesEditorPromise;
@@ -8888,13 +8916,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
       const session = notesSession;
       notesEditor = new T.Editor({
         element: host,
-        extensions: [
-          T.StarterKit.configure({ heading: { levels: [2, 3] }, code: false, codeBlock: false, link: false }),
-          T.Highlight,
-          T.Placeholder.configure({ placeholder: 'Write your notes… To quote scripture, select verses in the reader and tap Notes.' }),
-          notesScriptureNode(T),
-          notesSearchExtension(T),
-        ],
+        extensions: notesExtensions(T),
         content: session.doc || session.migrateHtml || '',
         onUpdate: () => notesScheduleSave(),
         onTransaction: () => notesSyncToolbar(),
@@ -8924,7 +8946,10 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
   function notesFlushSave() {
     clearTimeout(notesSaveTimer);
     notesSaveTimer = null;
-    if (notesEditor && notesEditorSessionId === notesSession.id) notesSession.doc = notesEditor.getJSON();
+    if (notesEditor && notesEditorSessionId === notesSession.id) {
+      const doc = notesEditor.getJSON();
+      if (JSON.stringify(doc) !== JSON.stringify(notesSession.doc)) { notesSession.doc = doc; notesTouch(notesSession); }
+    }
     notesSave();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') notesFlushSave(); });
@@ -9146,6 +9171,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     document.getElementById('btn-notes').classList.add('active');
     notesApplySplit();
     renderNotesPanel();
+    notesSyncSoon();
   }
 
   function closeNotesPanel() {
@@ -9214,7 +9240,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
 
   function renderNotesSidebar() {
     const list = document.getElementById('notes-sidebar-list');
-    const allSessions = notesAll();
+    const allSessions = notesAll().filter(notesVisible);
     if (!allSessions.length) {
       list.innerHTML = '<div class="notes-empty">No sessions yet</div>';
       return;
@@ -9273,16 +9299,22 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     const index = allSessions.findIndex(s => s.id === sessionId);
     if (index < 0) return;
     const deletedTitle = allSessions[index].title || '(Untitled)';
-    allSessions.splice(index, 1);
-    if (!allSessions.length) allSessions.unshift(notesNewObj());
+    const gone = allSessions[index];
+    // A session already in the account stays as a tombstone until the deletion has reached the server
+    if (gone.owner && gone.syncedAt) allSessions[index] = { id: gone.id, owner: gone.owner, deleted: true, updatedAt: Date.now() };
+    else allSessions.splice(index, 1);
+    let next = allSessions.find(s => !s.deleted && notesVisible(s));
+    if (!next) { next = notesNewObj(); allSessions.unshift(next); }
     lsSet(NOTES_KEY, JSON.stringify(allSessions));
+    notesPushSoon();
     const done = () => { renderNotesSidebar(); showToast(`Deleted: ${deletedTitle}`); };
-    if (notesSession.id === sessionId) notesSwitchTo(allSessions[0]).then(done);
+    if (notesSession.id === sessionId) notesSwitchTo(next).then(done);
     else done();
   }
 
   function notesUpdateTitle(val) {
     notesSession.title = val;
+    notesTouch(notesSession);
     notesScheduleSave();
   }
 
@@ -9293,11 +9325,200 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
       if (i >= 0) all[i] = notesSession; else all.unshift(notesSession);
       if (!lsSet(NOTES_KEY, JSON.stringify(all))) showToast('Notes could not be saved: browser storage is full or blocked');
     } catch (e) { console.error('[notes] save failed', e); }
+    notesPushSoon();
   }
+
+  // ── Sync with the signed-in account (table notes_sessions; SQL in .github/sql/) ──
+  // The device copy (localStorage) stays the working copy: the editor never waits for the network.
+  // Each session carries owner (the account it belongs to; none = made while signed out),
+  // updatedAt (last edit) and syncedAt (last upload). Last edit wins per session. Which session is
+  // open stays per device. Notes made while signed out are adopted by the account at sign-in; at
+  // sign-out the account's uploaded notes leave the device.
+  const NOTES_TABLE = 'notes_sessions';
+  const NOTES_OWNER_HINT = 'coc_notes_owner';   // last signed-in account, so its notes show before auth answers
+  let notesSyncState = 'local';
+  let notesPushTimer = null, notesRetryTimer = null, notesLastPull = 0, notesSyncing = null;
+
+  function notesRealUserId() {
+    if (currentAuthUser) return isAnonUser(currentAuthUser) ? null : currentAuthUser.id;
+    return lsGet(NOTES_OWNER_HINT) || null;         // auth not answered yet
+  }
+  function notesVisible(s) { return !s.deleted && (!s.owner || s.owner === notesRealUserId()); }
+  function notesTouch(s) { s.updatedAt = Date.now(); }
+  function notesDirty(s) { return !s.syncedAt || (s.updatedAt || 0) > s.syncedAt; }
+  function notesIsEmpty(s) {
+    if (s.deleted || s.title) return false;
+    if (s.migrateHtml) return !s.migrateHtml.replace(/<[^>]*>/g, '').trim() && !/data-scripture/.test(s.migrateHtml);
+    const walk = n => n.type === 'scripture' || (n.type === 'text' && n.text.trim()) || (n.content || []).some(walk);
+    return !s.doc || !walk(s.doc);
+  }
+
+  function notesSetSyncState(state) {
+    notesSyncState = state;
+    const el = document.getElementById('notes-sync-status');
+    if (!el) return;
+    const text = { local: 'On this device · Sign in to sync', syncing: 'Syncing…', synced: 'Synced',
+                   error: 'Not synced · will retry', unavailable: 'Sync unavailable' }[state];
+    el.textContent = text;
+    el.dataset.state = state;
+    el.title = state === 'unavailable' ? 'Notes are saved on this device. Syncing needs the notes table in Supabase (see .github/sql/notes_sessions.sql).' : '';
+  }
+
+  function notesPushSoon() {
+    if (!notesRealUserId() || !currentAuthUser) return;
+    clearTimeout(notesPushTimer);
+    notesPushTimer = setTimeout(() => notesSync({ pull: false }), 2500);
+  }
+  function notesSyncSoon() {
+    if (!currentAuthUser || isAnonUser(currentAuthUser)) { notesSetSyncState('local'); return; }
+    if (Date.now() - notesLastPull > 30000) notesSync({ pull: true });
+  }
+
+  // Old-format sessions hold HTML until first opened; the account needs the document JSON
+  async function notesEnsureDoc(s) {
+    notesMigrate(s);
+    if (s.doc || !s.migrateHtml) return;
+    const T = await loadTiptap();
+    const ed = new T.Editor({ element: document.createElement('div'), extensions: notesExtensions(T), content: s.migrateHtml });
+    s.doc = ed.getJSON();
+    ed.destroy();
+    delete s.migrateHtml;
+  }
+
+  function notesToRow(s, uid) {
+    return { user_id: uid, id: s.id, title: s.title || '', date: s.date || '', translation: s.translation || null,
+             doc: s.deleted ? null : s.doc, deleted: !!s.deleted, updated_at: new Date(s.updatedAt || Date.now()).toISOString() };
+  }
+
+  // One run at a time; pull (optional) then push
+  function notesSync({ pull }) {
+    if (notesSyncing) return notesSyncing.then(() => pull ? notesSync({ pull }) : undefined);
+    notesSyncing = notesSyncRun(pull).finally(() => { notesSyncing = null; });
+    return notesSyncing;
+  }
+
+  async function notesSyncRun(pull) {
+    const uid = currentAuthUser && !isAnonUser(currentAuthUser) ? currentAuthUser.id : null;
+    if (!uid) { notesSetSyncState('local'); return; }
+    clearTimeout(notesRetryTimer);
+    notesSetSyncState('syncing');
+    notesFlushSaveQuiet();
+    try {
+      if (pull) await notesPull(uid);
+      await notesPush(uid);
+      notesSetSyncState('synced');
+    } catch (err) {
+      const missing = err && (err.code === 'PGRST205' || err.code === '42P01' || /notes_sessions/.test(err.message || '') && /not find|does not exist/.test(err.message || ''));
+      console.error('[notes] sync failed', err);
+      notesSetSyncState(missing ? 'unavailable' : 'error');
+      if (!missing) notesRetryTimer = setTimeout(() => notesSync({ pull: true }), 30000);
+    }
+  }
+
+  // Save the editor to storage without scheduling another push (we are about to push)
+  function notesFlushSaveQuiet() {
+    clearTimeout(notesSaveTimer); notesSaveTimer = null;
+    if (notesEditor && notesEditorSessionId === notesSession.id) {
+      const doc = notesEditor.getJSON();
+      if (JSON.stringify(doc) !== JSON.stringify(notesSession.doc)) { notesSession.doc = doc; notesTouch(notesSession); }
+    }
+    const all = notesAll();
+    const i = all.findIndex(x => x.id === notesSession.id);
+    if (i >= 0) all[i] = notesSession; else all.unshift(notesSession);
+    lsSet(NOTES_KEY, JSON.stringify(all));
+  }
+
+  async function notesPull(uid) {
+    const { data, error } = await hlRequest(() => supa.from(NOTES_TABLE).select('id,title,date,translation,doc,deleted,updated_at'));
+    if (error) throw error;
+    notesLastPull = Date.now();
+    const all = notesAll();
+    let current = null;
+    for (const r of data || []) {
+      const remoteAt = Date.parse(r.updated_at) || 0;
+      const i = all.findIndex(x => x.id === r.id && x.owner === uid);
+      const local = i >= 0 ? all[i] : null;
+      if (local && (local.updatedAt || 0) >= remoteAt) continue;          // ours is as new or newer: push handles it
+      if (r.deleted) {
+        if (i >= 0) all.splice(i, 1);
+        if (notesSession.id === r.id) current = 'deleted';
+        continue;
+      }
+      const s = { id: r.id, owner: uid, title: r.title || '', date: r.date || '', translation: r.translation || currentTranslation,
+                  v: 2, doc: r.doc, closed: local ? local.closed : true, updatedAt: remoteAt, syncedAt: remoteAt };
+      if (i >= 0) all[i] = s; else all.push(s);
+      if (notesSession.id === r.id) current = s;
+    }
+    lsSet(NOTES_KEY, JSON.stringify(all));
+    if (current === 'deleted') {
+      const next = all.find(x => !x.deleted && notesVisible(x)) || notesNewObj();
+      await notesSwitchTo(next);
+    } else if (current && !notesSaveTimer) {                              // never over unsaved typing
+      notesSession = current;
+      if (notesEditor && notesEditorSessionId === current.id) notesEditor.commands.setContent(current.doc, { emitUpdate: false });
+      document.getElementById('notes-title').value = current.title || '';
+    }
+    if (notesSidebarVisible) renderNotesSidebar();
+  }
+
+  async function notesPush(uid) {
+    const all = notesAll();
+    const dirty = all.filter(x => x.owner === uid && notesDirty(x) && !notesIsEmpty(x));
+    if (!dirty.length) return;
+    for (const x of dirty) await notesEnsureDoc(x);
+    const { error } = await hlRequest(() => supa.from(NOTES_TABLE).upsert(dirty.map(x => notesToRow(x, uid)), { onConflict: 'user_id,id' }));
+    if (error) throw error;
+    // Mark uploaded, unless edited again meanwhile; deleted tombstones can go now
+    const fresh = notesAll();
+    for (const d of dirty) {
+      const k = fresh.findIndex(x => x.id === d.id && x.owner === uid);
+      if (k < 0 || (fresh[k].updatedAt || 0) !== (d.updatedAt || 0)) continue;
+      if (fresh[k].deleted) { fresh.splice(k, 1); continue; }
+      fresh[k].syncedAt = d.updatedAt || Date.now();
+      if (d.doc && !fresh[k].doc) { fresh[k].doc = d.doc; delete fresh[k].migrateHtml; }
+      if (notesSession.id === d.id) { notesSession.syncedAt = fresh[k].syncedAt; if (!notesSession.doc) notesSession.doc = fresh[k].doc; }
+    }
+    lsSet(NOTES_KEY, JSON.stringify(fresh));
+  }
+
+  // Signed in: notes made on this device while signed out become the account's, then sync
+  function notesOnSignedIn(user) {
+    lsSet(NOTES_OWNER_HINT, user.id);
+    const all = notesAll();
+    let adopted = 0;
+    all.forEach(x => { if (!x.owner && !x.deleted) { x.owner = user.id; adopted++; } });
+    if (!notesSession.owner) notesSession.owner = user.id;
+    lsSet(NOTES_KEY, JSON.stringify(all));
+    if (!notesVisible(notesSession)) {
+      const next = all.find(x => !x.closed && notesVisible(x)) || all.find(notesVisible);
+      if (next) notesSwitchTo(next);
+    }
+    return notesSync({ pull: true });
+  }
+
+  // Before signing out: upload what is pending. After: remove the account's uploaded notes from
+  // this device (anything not uploaded stays, hidden, until that account signs in here again)
+  async function notesBeforeSignOut() { await notesSync({ pull: false }).catch(() => {}); }
+  function notesAfterSignOut(uid) {
+    lsRemove(NOTES_OWNER_HINT);
+    const keep = notesAll().filter(x => !(x.owner === uid && !notesDirty(x)) || x.deleted && notesDirty(x));
+    let next = keep.find(x => !x.closed && notesVisible(x));
+    if (!next) { next = notesNewObj(); keep.unshift(next); }
+    lsSet(NOTES_KEY, JSON.stringify(keep));
+    notesSession = next;
+    if (notesEditor) { notesEditor.destroy(); notesEditor = null; notesEditorSessionId = null; }
+    if (document.getElementById('notes-panel').classList.contains('visible')) renderNotesPanel();
+    notesSetSyncState('local');
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && document.getElementById('notes-panel').classList.contains('visible')) notesSyncSoon();
+  });
+  window.addEventListener('online', () => { if (notesSyncState === 'error') notesSync({ pull: true }); });
 
   // ── Adding scripture from the reader ──
   function notesAddScripture(verseNums) {
     const attrs = notesScriptureAttrs(verseNums);
+    notesTouch(notesSession);
     const node = { type: 'scripture', attrs };
     if (notesEditor && notesEditorSessionId === notesSession.id) {
       const end = notesEditor.state.doc.content.size;
@@ -9694,6 +9915,8 @@ function shareCtxCopy() {
 
   // Initialise on load
   notesInit();
+  // Sign-in may have finished before this script ran (see initAuth): catch up
+  if (currentAuthUser && !isAnonUser(currentAuthUser)) notesOnSignedIn(currentAuthUser);
   syncThemeBtns();
   syncHistoryBtns();
 

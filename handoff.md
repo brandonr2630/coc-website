@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v85`** (data in `coc-bible-data-v1`, kept across bumps) |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v86`** (data in `coc-bible-data-v1`, kept across bumps) |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -305,6 +305,22 @@ Then in `bible-reader.html`:
 ## Sessions
 
 Sessions are listed newest-first. Each entry captures what shipped; root-cause detail lives in git commit messages and PR descriptions.
+
+---
+
+### Session 36h — 2026-12-21 · Notes sync across devices
+
+**SW v85 → v86** · **Needs the SQL in `.github/sql/notes_sessions.sql` run once in the church project** (Supabase → SQL Editor). Until then the reader shows "Sync unavailable" and notes stay on the device.
+
+- **Table `notes_sessions`** (PK `user_id, id`): title, date, translation, `doc` (Tiptap JSON), `deleted`, `updated_at`. RLS: own rows only; anonymous users can't insert/update (JWT `is_anonymous`). 2 MB cap per document.
+- **Model.** localStorage stays the working copy. Sessions gain `owner` (account id; none = written signed out), `updatedAt` (last edit — only real edits: title, document change, added scripture), `syncedAt`. **Last edit wins per session**; the open session is per device (not synced). Empty sessions are never uploaded. Old-format sessions are converted to JSON headlessly before upload (`notesEnsureDoc`).
+- **When.** Push 2.5 s after a save; pull + push on sign-in, on opening Notes (≥ 30 s apart), on returning to the tab with Notes open, on `online` after an error; retry every 30 s after a failure. A pull never overwrites the open session while a save is pending.
+- **Sign-in** adopts notes written while signed out (like highlights). **Sign-out** uploads first, then removes the account's uploaded notes from the device (shared computers); unuploaded ones stay hidden until that account signs in there. `coc_notes_owner` remembers the last account so its notes show before auth answers.
+- **Deletes** become tombstones (`deleted: true`) until uploaded, so other devices remove them too.
+- **Status** next to the date (`#notes-sync-status`): On this device · Sign in to sync / Syncing… / ✓ Synced / Not synced · will retry / Sync unavailable.
+- **Bug found by the tests:** the sign-in code (script 3) called `notesOnSignedIn` (script 4) before that script had run on fast loads, throwing and also skipping the highlight carry-over. Guarded with a `typeof` check plus a catch-up call when the notes script initialises. Lesson: functions across `<script>` blocks aren't guaranteed to exist at runtime — another reason for the module split.
+- **Tests** (`specs/notes-sync.spec.js`, 5, two "devices" sharing one fake Supabase): upload + second device sees it; edit on device B reaches A; signed-out notes join the account and leave the device on sign-out; delete propagates; missing table → "Sync unavailable", notes still saved. Fake Supabase now has generic tables, `missingTables`, and blocks anonymous notes writes. Shared helpers in `fixtures.js` (`prepareContext`, `openReader`, `signInWithEmail`). Full suite 26/26 twice.
+- **Not done:** merging two devices' edits to the *same* session (the later one wins whole); a cap on how many sessions are pulled.
 
 ---
 
