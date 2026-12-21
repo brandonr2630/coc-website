@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v82`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v83`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -305,6 +305,19 @@ Then in `bible-reader.html`:
 ## Sessions
 
 Sessions are listed newest-first. Each entry captures what shipped; root-cause detail lives in git commit messages and PR descriptions.
+
+---
+
+### Session 36d — 2026-12-21 · Notes beside the reader, study tools as tabs
+
+**SW v82 → v83**
+
+- **Side by side (≥ 860 px).** Opening Notes on a PC or landscape/large tablet puts the reader on the left and notes on the right (`body.notes-split`, width in `--notes-w` on `<html>`). Below 860 px (phones, iPad Pro 11 portrait at 834 px) notes stay full-screen. `notesApplySplit` runs on open/close, window resize and the media query change.
+- **Divider** (`#notes-split-handle`, `role="separator"`): drag with mouse/touch (pointer events), arrow keys (Shift = bigger steps), double-click resets to 42 %. Saved as a share of the window (`coc_notes_split`) so it adapts to rotation/resizing. Limits: notes ≥ 300 px, reader ≥ 380 px.
+- **Tabs.** While side by side, My Highlights, Dictionary, Word study (Strong's), Cross-references, Search and Atlas open as tabs in the notes column (`SIDE_TABS`, `#side-tabs`). Tabs follow each panel's `visible` class via MutationObserver (only real open/close changes — the tab classes it toggles must not feed back, which caused an infinite loop in the first version), and the panels' open functions are wrapped so re-opening an already-open panel brings its tab forward. Closing a tab (✕ or the panel's own close) falls back to the most recently used open tab; Notes has no ✕ ("‹ Reader" closes the column). Closing Notes returns open panels to their normal positions. In split mode Atlas and Highlights no longer close each other, Notes no longer closes Strong's, and the atlas "Wider" button is hidden.
+- The reader keeps its centred column (`.page-wrap` margins forced to auto in split mode); top bar, bottom menu, selection bar and toast are re-centred over their side.
+- **Tested** headless at 1440 px and iPad Pro 11 (landscape/portrait), iPhone: drag + clamp + reset + persistence, open/switch/close tabs incl. fallback order, re-open brings forward, atlas renders in its tab, narrow screens unchanged, jump from a scripture block keeps notes open. Not tested on a real tablet with touch dragging.
+- **Not tabbed:** the commentary bar (it's part of the reading column, not a panel).
 
 ---
 

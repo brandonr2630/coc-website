@@ -1888,11 +1888,42 @@
       max-width: calc(100vw - var(--notes-w) - 24px);
     }
     body.notes-split .notes-toast { left: calc(100vw - var(--notes-w) / 2); }
-    body.notes-split .strongs-panel, body.notes-split .dictionary-panel, body.notes-split .hl-panel,
-    body.notes-split .atlas-panel, body.notes-split .scroll-top-btn, body.notes-split .reading-mode-exit {
-      margin-right: var(--notes-w);
+    body.notes-split .scroll-top-btn, body.notes-split .reading-mode-exit { margin-right: var(--notes-w); }
+    /* Resource panels become tabs in the notes column (see SIDE_TABS) */
+    .side-tabs { display: none; }
+    body.notes-split .side-tabs {
+      display: flex; position: fixed; top: 0; right: 0; width: var(--notes-w); height: var(--side-tabs-h); z-index: 640;
+      align-items: flex-end; gap: 2px; padding: 0 8px; box-sizing: border-box; overflow-x: auto; scrollbar-width: none;
+      background: var(--cream); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line);
+      border-top: 3px solid var(--green);
     }
-    body.notes-split .atlas-panel.atlas-wide { width: min(1000px, calc(100vw - var(--notes-w) - 40px)); }
+    body.notes-split .side-tabs::-webkit-scrollbar { display: none; }
+    .side-tab {
+      display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 32px; padding: 0 6px 0 12px;
+      border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; background: none; cursor: pointer;
+      font: 700 0.78rem 'Nunito', sans-serif; color: var(--charcoal-light); position: relative; top: 1px;
+    }
+    .side-tab[data-panel="notes-panel"] { padding-right: 12px; }
+    .side-tab:hover { color: var(--charcoal); }
+    .side-tab[aria-selected="true"] { background: var(--white); border-color: var(--line); color: var(--green-dark); }
+    .side-tab-x {
+      border: none; background: none; cursor: pointer; color: inherit; opacity: 0.55;
+      font-size: 0.8rem; line-height: 1; padding: 3px 4px; border-radius: 4px;
+    }
+    .side-tab-x:hover, .side-tab-x:focus-visible { opacity: 1; background: var(--line); }
+    body.notes-split { --side-tabs-h: 42px; }
+    body.notes-split .notes-panel { top: var(--side-tabs-h); border-top: none; }
+    body.notes-split .side-tabbed {
+      top: var(--side-tabs-h) !important; right: 0 !important; left: auto !important; bottom: 0 !important;
+      width: var(--notes-w) !important; height: auto !important; max-height: none !important;
+      margin: 0 !important; transform: none !important; animation: none !important;
+      border: none !important; border-left: 1px solid var(--line) !important; border-radius: 0 !important;
+      box-shadow: none !important; z-index: 605 !important;
+    }
+    body.notes-split .side-tab-hidden { display: none !important; }
+    body.notes-split .atlas-wide-btn { display: none; }
+    /* The reader keeps its centred column: panels no longer sit beside it */
+    body.notes-split .page-wrap { margin-left: auto !important; margin-right: auto !important; }
     body.notes-split .notes-sessions-sidebar { right: var(--notes-w); left: auto; }
     body.notes-split .notes-split-handle {
       display: block; position: fixed; top: 0; bottom: 0; z-index: 650;
@@ -8420,6 +8451,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
       <!-- Sessions rendered here -->
     </div>
   </div>
+  <div class="side-tabs" id="side-tabs" role="tablist" aria-label="Notes and study tools"></div>
   <div class="notes-split-handle" id="notes-split-handle" role="separator" aria-orientation="vertical"
        aria-label="Resize notes and reader" aria-controls="notes-panel" tabindex="0"
        title="Drag to resize · double-click to reset"></div>
@@ -8872,6 +8904,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
   function notesApplySplit() {
     const on = notesSplitMQ.matches && document.getElementById('notes-panel').classList.contains('visible');
     document.body.classList.toggle('notes-split', on);
+    sideTabsRender();
     if (!on) { document.documentElement.style.removeProperty('--notes-w'); return; }
     const saved = parseFloat(lsGet(NOTES_SPLIT_KEY));
     notesSetWidth((saved > 0 && saved < 1 ? saved : NOTES_SPLIT_DEFAULT) * window.innerWidth, false);
@@ -8912,13 +8945,117 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     });
   })();
 
+  // ── Tabs: study panels share the notes column while notes are side by side ──
+  // Driven by each panel's `visible` class (MutationObserver), so the panels' own open/close
+  // functions stay unchanged. Opening a panel adds its tab and switches to it; closing it
+  // falls back to the most recently used open tab.
+  const SIDE_TABS = [
+    { id: 'notes-panel',      label: 'Notes' },
+    { id: 'hl-panel',         label: 'Highlights',       close: () => closeHighlightsPanel() },
+    { id: 'dictionary-panel', label: 'Dictionary',       close: () => closeDictionaryPanel() },
+    { id: 'strongs-panel',    label: 'Word study',       close: () => closeStrongsPanel() },
+    { id: 'xref-panel',       label: 'Cross-references', close: () => closeXrefPanel() },
+    { id: 'search-panel',     label: 'Search',           close: () => closeSearchPanel() },
+    { id: 'atlas-panel',      label: 'Atlas',            close: () => closeAtlasPanel() },
+  ];
+  let sideTabActive = 'notes-panel';
+  let sideTabRecent = ['notes-panel'];   // most recent first
+
+  function sideTabsOn() { return document.body.classList.contains('notes-split'); }
+  function sideTabOpen(id) { const el = document.getElementById(id); return !!el && el.classList.contains('visible'); }
+
+  function sideTabsRender() {
+    const bar = document.getElementById('side-tabs');
+    const on = sideTabsOn();
+    if (on && !sideTabOpen(sideTabActive)) sideTabActive = sideTabRecent.find(sideTabOpen) || 'notes-panel';
+    SIDE_TABS.forEach(t => {
+      const el = document.getElementById(t.id);
+      if (!el) return;
+      const tabbed = on && t.id !== 'notes-panel' && sideTabOpen(t.id);
+      el.classList.toggle('side-tabbed', tabbed);
+      el.classList.toggle('side-tab-hidden', on && sideTabOpen(t.id) && t.id !== sideTabActive);
+    });
+    if (!on) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '';
+    SIDE_TABS.filter(t => sideTabOpen(t.id)).forEach(t => {
+      const tab = document.createElement('div');
+      tab.className = 'side-tab';
+      tab.dataset.panel = t.id;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', t.id === sideTabActive ? 'true' : 'false');
+      tab.setAttribute('aria-controls', t.id);
+      tab.tabIndex = t.id === sideTabActive ? 0 : -1;
+      tab.append(t.label);
+      tab.addEventListener('click', () => sideTabActivate(t.id));
+      tab.addEventListener('keydown', e => {
+        const tabs = [...bar.querySelectorAll('.side-tab')];
+        const i = tabs.indexOf(tab);
+        const j = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sideTabActivate(t.id); }
+        else if (j !== undefined && tabs[(j + tabs.length) % tabs.length]) {
+          e.preventDefault(); const next = tabs[(j + tabs.length) % tabs.length];
+          sideTabActivate(next.dataset.panel); bar.querySelector(`[data-panel="${next.dataset.panel}"]`)?.focus();
+        }
+      });
+      if (t.close) {
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'side-tab-x';
+        x.textContent = '✕';
+        x.title = 'Close ' + t.label;
+        x.setAttribute('aria-label', 'Close ' + t.label);
+        x.addEventListener('click', e => { e.stopPropagation(); t.close(); });
+        tab.append(x);
+      }
+      bar.appendChild(tab);
+    });
+  }
+
+  function sideTabActivate(id) {
+    sideTabActive = id;
+    sideTabRecent = [id, ...sideTabRecent.filter(x => x !== id)];
+    sideTabsRender();
+    // The map measures its box: tell it the column it is now shown in
+    if (id === 'atlas-panel' && typeof atlasInst !== 'undefined' && atlasInst) requestAnimationFrame(() => atlasInst._resize());
+  }
+
+  // Panels opening or closing (any code path) add or drop their tab. Only a change of the
+  // `visible` class counts: the tab classes this code toggles must not feed back into it.
+  SIDE_TABS.forEach(t => {
+    const el = document.getElementById(t.id);
+    if (!el) return;
+    let wasOpen = el.classList.contains('visible');
+    new MutationObserver(() => {
+      const open = el.classList.contains('visible');
+      if (open === wasOpen) return;
+      wasOpen = open;
+      if (open && sideTabsOn()) sideTabActivate(t.id);
+      else sideTabsRender();
+    }).observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
+
+  // Re-opening a panel that is already open (another Strong's word, another dictionary entry,
+  // Notes from the selection bar) does not change its class, so bring its tab forward here.
+  [['openNotesPanel', 'notes-panel'], ['openHighlightsPanel', 'hl-panel'], ['openDictionaryPanel', 'dictionary-panel'],
+   ['showStrongsPanel', 'strongs-panel'], ['openXrefPanel', 'xref-panel'], ['openSearchPanel', 'search-panel'],
+   ['openAtlasPanel', 'atlas-panel']].forEach(([fn, id]) => {
+    const orig = window[fn];
+    if (typeof orig !== 'function') return;
+    window[fn] = function (...args) {
+      const result = orig.apply(this, args);
+      const bringForward = () => { if (sideTabsOn() && sideTabOpen(id)) sideTabActivate(id); };
+      if (result && typeof result.then === 'function') result.then(bringForward, () => {}); else bringForward();
+      return result;
+    };
+  });
+
   function toggleNotesPanel() {
     document.getElementById('notes-panel').classList.contains('visible')
       ? closeNotesPanel() : openNotesPanel();
   }
 
   function openNotesPanel() {
-    closeStrongsPanel();
+    if (!notesSplitMQ.matches) closeStrongsPanel();
     const panel = document.getElementById('notes-panel');
     panel.classList.add('visible');
     document.body.classList.add('notes-open');
@@ -9487,7 +9624,7 @@ function shareCtxCopy() {
   function openHighlightsPanel(opts) {
     const dd = document.getElementById('study-dropdown-menu');
     if (dd) dd.classList.remove('open');
-    closeAtlasPanel();
+    if (!document.body.classList.contains('notes-split')) closeAtlasPanel();
     if (opts && typeof opts.tag === 'string') {
       // Opened from a tag chip: show every verse with that tag, whatever the other filters were
       hlPanelFilterTag  = opts.tag;
@@ -9541,7 +9678,7 @@ function shareCtxCopy() {
   async function openAtlasPanel() {
     const dd = document.getElementById('study-dropdown-menu');
     if (dd) dd.classList.remove('open');
-    closeHighlightsPanel();
+    if (!document.body.classList.contains('notes-split')) closeHighlightsPanel();
     if (!atlasWidePrefApplied) { atlasWidePrefApplied = true; if (lsGet('coc-atlas-wide') === '1') setAtlasWide(true); }
     document.getElementById('atlas-panel').classList.add('visible');
     document.body.classList.add('atlas-open');
