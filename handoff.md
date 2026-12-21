@@ -1,8 +1,10 @@
 # COC Website — Handoff
 
-*Last updated: 2026-11-09 · Sessions 22-24, 26-36 · SW `coc-bible-v77`*
+*Last updated: 2026-12-20 · Sessions 22-24, 26-36 · SW `coc-bible-v77`*
 
-> ⚠️ **Supabase pauses when idle.** `COC Website` was `INACTIVE` (paused) on 2026-10-18 and was restored the same day (status `COMING_UP`). If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
+> 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
+
+> ⚠️ **Supabase pauses when idle.** `COC Website` was found paused on 2026-10-18 and again on 2026-12-20. The 2026-12-20 restore was **refused**: the owner's account is at the free plan's 2-active-project limit, so the reader was moved to a new church-owned project, `coc-bible-project` (`buiimjkexunoowtxwrld`). Highlights and accounts in the old project were **not** migrated (the old project still holds them while paused; a dashboard backup download is the way to recover them if ever needed). Since 2026-12-20 the **`Supabase keep-awake`** workflow (`.github/workflows/supabase-keepalive.yml`) reads one row every 3 days to stop it idling; a failed run emails the repo owner. If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
 
 ---
 
@@ -15,24 +17,19 @@
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
 | Service worker | `service-worker.js` line 7 · **current: `coc-bible-v77`** |
-| Supabase project | `COC Website` · ID `bxdenfhpmbsxvaqoxyei` · region `us-east-1` |
+| Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
 
-> **SW bump rule:** always read the version from `origin/master`, never from the local file.
-> ```bash
-> git fetch origin master
-> current=$(git show origin/master:service-worker.js | grep -oP "coc-bible-v\K\d+")
-> sed -i "s/coc-bible-v[0-9]*/coc-bible-v$((current + 1))/" service-worker.js
-> ```
+> **SW bump rule:** run `.github/scripts/bump-sw.sh` (Git Bash on Windows). It reads the version from `origin/master`, never the local file, and sets master + 1, so re-running it is safe.
 
 ---
 
 ## Tech Stack
 
 - **Vanilla HTML / CSS / JS** — no build system, no bundler, no npm, no framework
-- **Two deployable files:** `index.html` (landing page) · `bible-reader.html` (~8 700 lines, ~0.5 MB — entire app; lexicon data lives in separate JSON files)
-- **Service worker** (`service-worker.js`) — PWA offline. **Network-first** (4 s timeout, cache fallback) for navigations, `*.html` and `service-worker.js`; **cache-first** for JSON data and icons; network-only for `bolls.life` and Google Fonts. Only `/bible-reader.html` is required at install, other shell assets are best-effort
+- **Two deployable files:** `index.html` (landing page) · `bible-reader.html` (~9 500 lines — entire app; lexicon data lives in separate JSON files)
+- **Service worker** (`service-worker.js`) — PWA offline. **Network-first** (4 s timeout, cache fallback) for navigations, `*.html` and `service-worker.js`; **cache-first** for JSON data and icons; **network-only** (`NETWORK_ONLY`, line 27) for `bolls.life`, Google Fonts and the three local commentaries (`adam-clarke`, `matthew-henry`, `jamieson-fausset-brown` — since #123, so they rely on the browser HTTP cache and are **not available offline**). Only `/bible-reader.html` is required at install, other shell assets are best-effort
 - **Supabase** (`@supabase/supabase-js@2`) — highlights persistence + user auth (anonymous + email/password + Google OAuth)
 - **External read-only APIs:** `bolls.life` (NKJV, never cached), `bible.helloao.org` (additional commentaries, cached in localStorage)
 - **Translation & reference JSON** — all served as static files from repo root, fetched client-side
@@ -69,13 +66,17 @@ All JSON files live at repo root and are fetched on demand:
 
 | File | Content | Size |
 |------|---------|------|
-| `adam-clarke.json` | Adam Clarke Commentary | 11.8 MB |
-| `matthew-henry.json` | Matthew Henry Commentary | 29.9 MB |
-| `jamieson-fausset-brown.json` | JFB Commentary | 9.0 MB |
+| `adam-clarke.json` | Adam Clarke Commentary (network-only in the worker, see Tech Stack) | 11.8 MB |
+| `matthew-henry.json` | Matthew Henry Commentary (network-only) | 29.9 MB |
+| `jamieson-fausset-brown.json` | JFB Commentary (network-only) | 9.0 MB |
 | `fausset.json` | Fausset's Bible Dictionary (1888) — 4,026 entries | 6.7 MB |
 | `eastons.json` | Easton's Bible Dictionary (1897) | — |
 | `smiths.json` | Smith's Bible Dictionary (1863) | — |
 | `hitchcock.json` | Hitchcock's Bible Names (1869) | ~2 600 entries |
+| `nave.json` | Nave's Topical Bible (1896) — 5,320 topics, 77,934 references (Session 33) | 6.1 MB |
+| `isbe.json` | International Standard Bible Encyclopedia (1915), from the CrossWire module (Session 34) | 27 MB |
+| `bsb.json` | Berean Standard Bible + Strong's (Session 32) | 13.4 MB |
+| `hebrew.json` · `greek-nt.json` | Interlinear base texts | 31 MB · 21 MB |
 | `crossrefs.json` | Cross-references, all 66 books | — |
 | `plates.json` | Doré plate index for WEB+ (221 plates: id, title, book, ch, v, vEnd, file, w, h) | 39 KB |
 | `plates/*.webp` | Gustave Doré plates (1866), WebP, loaded lazily; every plate ≤ 190 KB (49 of them shrunk to 0.86–0.93 of the original 1400 px build so they fit) | 36.8 MB total, avg 171 KB |
@@ -164,7 +165,7 @@ Unique constraint on `(user_id, book, chapter, verse)`. Row-Level Security enabl
 
 | Feature | Session | PRs |
 |---------|---------|-----|
-| Multiple translations (12 local + NKJV API) | 1–5 | — |
+| Multiple translations (14 local + WEB+ + NKJV API) | 1–5, 32 | — |
 | Strong's concordance (KJV+S, ASV+S) | early | — |
 | Cross-references panel | early | — |
 | Commentaries (3 local JSON + 3 live API) | 15 | #38 |
@@ -187,6 +188,14 @@ Unique constraint on `(user_id, book, chapter, verse)`. Row-Level Security enabl
 | Verses top-align across columns (parallel, interlinear) | 31 | #110 |
 | Atlas panel: offline basemap + layer framework | 26 | #104-106 |
 | Atlas places: pins follow the chapter being read, place search, enlarge button | 29 | — |
+| Berean Standard Bible + Strong's (BSB+S); English menu reordered | 32 | #112, #113, #115 |
+| Strong's hover preview (mouse only) | 32 | #114 |
+| Nave's Topical Bible; dictionary tabs wrap in a grid | 33 | #116, #117 |
+| International Standard Bible Encyclopedia (6th dictionary) | 34 | #118 |
+| Phrase search across Strong's-tagged text | — | #120 |
+| NKJV word search via bolls.life | — | #121 |
+| Local commentaries load on phones (bypass worker cache) | — | #123 |
+| Tablet: page no longer jumps when scrolling with a pill menu open (unconfirmed on device) | 35 | #125 |
 
 ### Pending — Bible Reader
 
@@ -232,11 +241,14 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 | Priority | Issue | Impact | Effort | Status |
 |----------|-------|--------|--------|--------|
 | ~~🔴 HIGH~~ | ~~`STRONGS_DATA`/`UBS_DATA`/`DODSON_DATA` embedded in HTML (6.8 MB)~~ | — | — | **Fixed session 22 (PR #87)** — see lazy-load notes |
-| 🟠 MEDIUM | `getElementById()` called 210+ times; no DOM caching | 20–30% slower interactions | 1–2 h | Open |
+| 🟠 MEDIUM | `getElementById()` called 310 times; no DOM caching | 20–30% slower interactions | 1–2 h | Open |
 | 🟠 MEDIUM | Event listeners never removed on navigation | Memory leak after 20+ navigations on mobile | 2 h | Open |
-| 🟠 MEDIUM | Interlinear loads full 30 MB JSON into memory | Can crash low-end phones | 3 h | Open |
+| 🟠 MEDIUM | Interlinear loads `hebrew.json` (31 MB) / `greek-nt.json` (21 MB) whole into memory | Can crash low-end phones | 3 h | Open |
+| 🟠 MEDIUM | Large JSONs still go through the worker's Cache Storage: `hebrew.json` 31 MB, `isbe.json` 27 MB, `greek-nt.json` 21 MB, `bsb.json` 13 MB. #123 showed this fails on phones for the commentaries | Likely "Failed to fetch" on phones for ISBE / interlinear / BSB — **unverified** | 1 h + device test | Open |
+| 🟠 MEDIUM | Every SW version bump deletes the whole cache, data included | Offline readers lose translations and plates until next online visit | 2 h (separate versioned data cache) | Open |
+| 🟡 LOW | Commentaries are network-only since #123 | Adam Clarke / Matthew Henry / JFB not available offline (HTTP cache only) | — | Accepted trade-off |
 | ~~🟠 MEDIUM~~ | ~~No request cancellation on rapid chapter nav~~ | — | — | **Fixed (#97)** — parallel/commentary/interlinear renderers and the main error path now honour `renderToken` |
-| 🟡 LOW | NKJV word search disabled (bolls.life rate-limits at 429) | Users must switch translation to search | — | Won't fix short-term |
+| ~~🟡 LOW~~ | ~~NKJV word search disabled~~ | — | — | **Fixed (#121)** — code read `data.verses`, bolls returns `results` (128/page). Residual risk: bolls.life 429 rate limit on heavy searches |
 | 🟡 LOW | Accessibility: dialog roles, labelled close buttons, `aria-expanded` on dropdowns, Escape handling, keyboard-operable verse numbers, focus ring, reduced motion done (#97). **Still open:** focus trapping/return in dialogs, screen-reader testing, ARIA on search results and highlight rows | Screen-reader users partly served | 2–3 h | Partly fixed |
 | ~~🟡 LOW~~ | ~~Google OAuth app in "testing" mode~~ | — | — | **Fixed 2026-10-18** — app published |
 
@@ -246,7 +258,7 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 
 ### Deploy Checklist
 
-1. **Bump SW** — use the one-liner from Quick Reference (reads from `origin/master` to avoid conflicts)
+1. **Bump SW** — `.github/scripts/bump-sw.sh` (reads from `origin/master` to avoid conflicts)
 2. `git add bible-reader.html service-worker.js [any new .json files]`
 3. `git commit -m "feat/fix(bible-reader): ..."`
 4. `git push origin <branch>` → open PR (branch protection requires PR on `master`)
@@ -315,6 +327,55 @@ Owner reported that on a tablet, with a bottom-pill dropdown (book navigator) op
 - **Likely causes (not reproduced locally).** Tablet browsers fire `resize` while scrolling (toolbar collapse). Two resize handlers reacted: one rebuilt the book list every time (resetting its scroll), the other re-ran `alignRows`. Pill dropdowns also had no `overscroll-behavior`, so menu scrolling could chain to the page.
 - **Fix.** The book-list rebuild now runs only when the 540 px abbreviation breakpoint flips. `alignRows` re-runs only when `innerWidth` changes (height-only resizes ignored). `.pill-dropdown` and `#book-dropdown-list` get `overscroll-behavior: contain`; the list also gets `touch-action: pan-y`.
 - **Not tested on a real tablet.** If the jump persists, note whether it happens scrolling the page or the list, and in single or parallel view; next suspects are `html { scroll-behavior: smooth }` and the fixed pill's `backdrop-filter`.
+
+---
+
+### Fixes — 2026-11-01 to 2026-11-08 (no session number)
+
+**PRs #120, #121, #123 · SW v73 → v76**
+
+- **Phrase search (#120 · v74).** Local-translation search ran the regex on raw text where Strong's numbers are glued to words (`the LORD3068 of hosts6635`), so multi-word phrases never matched in KJV+S / ASV+S / BSB+S. Numbers are stripped before testing; spaces match any whitespace run.
+- **NKJV search (#121 · v75).** bolls.life `v2/find` returns `{results: [...]}`, 128 per page; the code read `data.verses`, so every NKJV search was empty. Now reads `results`, paginates, always requests `match_whole=true` (`false` is unreliable server-side) and applies whole-word / substring client-side.
+- **Commentaries on phones (#123 · v76).** Streaming the 9–31 MB commentary JSONs into Cache Storage failed on mobile ("Failed to fetch"). Those three files now bypass the worker (`NETWORK_ONLY`), the download retries up to 3 times, and the error message is clearer. **Consequence:** commentaries are no longer available offline. **Not applied** to the other large files — see Known Issues.
+
+---
+
+### Session 34 — 2026-10-25 · International Standard Bible Encyclopedia
+
+**SW v72 → v73** · PR #118
+
+- `isbe.json` (27 MB) decoded from the CrossWire ISBE module (1915, public domain); sixth dictionary (tab "ISBE", menu "International Standard Bible Encyclopedia (1915)").
+- Nave's and ISBE links share `dict-ref` / `dict-see` classes. ISBE keys can carry a number suffix, so a See-link to `ABI` resolves to `ABI (1)` (`keys.find(k => k.startsWith(key + ' ('))`).
+- Open: check on a phone / real network (first open ~6 s on a local server; split by first letter if too slow), and see the caching risk in Known Issues.
+
+---
+
+### Session 33 — 2026-10-25 · Nave's Topical Bible (`nave`)
+
+**PRs #116, #117 · SW v70 → v72** (v71 Nave, v72 tabs)
+
+- `nave.json` (6.1 MB, 5,320 topics, 77,934 scripture references) is built by `SCRIPTS/build-nave.mjs` from the CCEL ThML export of Nave's Topical Bible (1896, public domain), taken from `neuu-org/bible-topics-dataset` (`data/00_raw/xml/nave_bible.xml`, saved locally as `DICTIONARY/nave_bible.xml`). Source credit: Bible Topics Dataset by NEUU, CC BY 4.0.
+- Same `{ KEY: { topic, body } }` shape as the other dictionaries, so it plugs into the Dictionary panel (tab "Nave's", menu entry, chapter-terms list, search, Strong's-panel Dict. tab).
+- Body HTML: `p.nave-l1…l4` for Nave's nested lines; verse references are `a.nave-ref[data-r="Book|chapter|verse"]` (click → `goToXref`, panel closes under 900 px); "See X" are `a.nave-see[data-key]`. The click handler lives next to `dictNavBack()`.
+- Known gap: the CCEL export lacks some topics that other entries point to (about 1,000 of 4,365 "See" links, e.g. `PRIEST, HIGH`). The handler falls back to the part before the comma, then to a prefix search.
+- Parsed `01_parsed` JSON in the NEUU repo truncates sub-heading labels; do not use it, build from the raw XML.
+- Not built: reverse lookup (verse → Nave topics).
+- **Dictionary tabs (#117).** The tab row scrolled sideways with a hidden scrollbar, so Nave's was clipped. Tabs now sit in a wrapping grid, three per row; a sixth (ISBE) fits.
+
+---
+
+### Session 32 — 2026-10-25 · Berean Standard Bible + Strong's (`bsb`)
+
+**PRs #112-115 · SW v66 → v70**
+
+- `bsb.json` (13.4 MB) is built by `SCRIPTS/build-bsb.mjs` from the official `bsb_tables.tsv` (bereanbible.com, public domain since 2023-04-30; saved locally as `BIBLE TRANSLATIONS/bsb_tables.tsv`). Same `{t, h}` shape as `kjvs.json`, bare Strong's numbers, tag on the last word of each aligned phrase.
+- **Do not use `open-bibles-temp/eng-bsb.usfx.xml`** (eBible's old *Berean Study Bible* export): its Strong's tags are misaligned (Gen 1:1 "God" tagged H8064).
+- Table markers dropped by the builder: `-` (untranslated source word), `vvv`, `. . .`. Footnotes and section headings are not carried over. 31,102 verses; matches KJV versification except Esther 10:4–13 (KJV has extra verses).
+- Manuscripts: OT `masoretic`, NT new `na28` entry (Greek interlinear uses the `NA28` edition code).
+- SW bumped to `coc-bible-v67`.
+- **Menu labels:** BSB reads "Berean Standard Bible + Strong's" (pill `BSB+S`), matching KJV+S / ASV+S (#113).
+- **Menu order (#115):** English group is ASV+S, KJV+S, BSB+S, NKJV, WEB, then the rest unchanged, in the dropdown, the hidden select and the parallel menu. The default translation is still NKJV; the default parallel translation is still KJV+S.
+- **Strong's hover preview (#114 · v69):** hovering a tagged word (KJV+S, ASV+S, BSB+S) shows number, lexeme, transliteration and a short definition after a 250 ms delay. Mouse only; click still opens the full panel, touch keeps tap-to-open. Hides on click, scroll, Escape and mouse-out.
 
 ---
 
@@ -636,8 +697,8 @@ Foundation: floating pill nav → consolidated controls, multiple translations (
 coc-website/
 ├── index.html                    Landing page
 ├── privacy.html / terms.html      Public policy pages (required by Google OAuth branding; footer-linked from index.html)
-├── bible-reader.html             Bible study app (~8 700 lines, ~0.5 MB — CSS + HTML + JS)
-├── service-worker.js             PWA cache — current version: coc-bible-v73
+├── bible-reader.html             Bible study app (~9 500 lines — CSS + HTML + JS)
+├── service-worker.js             PWA cache — see Quick Reference for current version
 ├── manifest.json                 PWA manifest
 ├── handoff.md                    This file
 ├── favicon.ico / *.png           Favicons
@@ -675,7 +736,7 @@ coc-website/
 - **`handoff.md`** — Quick Reference, Architecture, Feature Status, Known Issues, Runbooks (stays current)
 - **`CHANGELOG.md`** — full session history (append-only, never needs restructuring)
 
-### 2 — Automate the SW bump
+### 2 — Automate the SW bump *(done 2026-12-20 — `.github/scripts/bump-sw.sh`)*
 The bash one-liner in Quick Reference works but requires manual copy-paste every session. A 10-line shell script (`scripts/bump-sw.sh`) checked into the repo would make it a single command and prevent the "forgot to bump" error that has caused multiple extra PRs.
 
 ### 3 — Add the Supabase schema to this file *(done — see Highlights & Auth)*
@@ -689,16 +750,3 @@ The project `CLAUDE.md` has basic architecture but doesn't point to this file. A
 
 ### 6 — Consider a `changelog:` git trailer
 Commit messages currently follow `feat/fix(scope): description`. Adding a short `Changelog: Session N` trailer to squash-merge commits would make `git log --grep="Changelog:"` produce an instant changelog without any other tooling.
-
----
-
-## Session 32 — Berean Standard Bible + Strong's (`bsb`)
-
-- `bsb.json` (13.4 MB) is built by `SCRIPTS/build-bsb.mjs` from the official `bsb_tables.tsv` (bereanbible.com, public domain since 2023-04-30; saved locally as `BIBLE TRANSLATIONS/bsb_tables.tsv`). Same `{t, h}` shape as `kjvs.json`, bare Strong's numbers, tag on the last word of each aligned phrase.
-- **Do not use `open-bibles-temp/eng-bsb.usfx.xml`** (eBible's old *Berean Study Bible* export): its Strong's tags are misaligned (Gen 1:1 "God" tagged H8064).
-- Table markers dropped by the builder: `-` (untranslated source word), `vvv`, `. . .`. Footnotes and section headings are not carried over. 31,102 verses; matches KJV versification except Esther 10:4–13 (KJV has extra verses).
-- Manuscripts: OT `masoretic`, NT new `na28` entry (Greek interlinear uses the `NA28` edition code).
-- SW bumped to `coc-bible-v67`.
-- **Menu labels:** BSB reads "Berean Standard Bible + Strong's" (pill `BSB+S`), matching KJV+S / ASV+S (#113).
-- **Menu order (#115):** English group is ASV+S, KJV+S, BSB+S, NKJV, WEB, then the rest unchanged, in the dropdown, the hidden select and the parallel menu. The default translation is still NKJV; the default parallel translation is still KJV+S.
-- **Strong's hover preview (#114):** hovering a tagged word (KJV+S
