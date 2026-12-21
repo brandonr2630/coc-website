@@ -3167,6 +3167,18 @@
   /* ── Tags on verse rows in panel ── */
   .hl-verse-row-inner { flex: 1; min-width: 0; }
   .hl-verse-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+  button.hl-verse-tag { cursor: pointer; line-height: 1.5; }
+  button.hl-verse-tag:hover, button.hl-verse-tag.active { border-color: var(--green); color: var(--green-dark); }
+  .hl-tag-count { font-weight: 600; opacity: 0.65; margin-left: 2px; }
+  /* Tag chips at the end of a tagged verse in the reading view */
+  .verse-tags { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: 2px; }
+  .verse-tag {
+    font-family: 'Nunito', sans-serif; font-size: 0.66rem; font-weight: 700; line-height: 1.5;
+    padding: 0 7px; border-radius: 20px; cursor: pointer;
+    background: transparent; border: 1px solid var(--line); color: var(--charcoal-light);
+  }
+  .verse-tag::before { content: '#'; opacity: 0.55; }
+  .verse-tag:hover, .verse-tag:focus-visible { border-color: var(--green); color: var(--green-dark); }
   .hl-verse-tag {
     display: inline-block; padding: 1px 7px; border-radius: 20px;
     background: var(--cream); border: 1px solid var(--line);
@@ -3267,7 +3279,7 @@
     .floating-passage-3, .selection-bar, .verse-ctx-menu, .share-modal-overlay, .xref-panel,
     .search-panel, .strongs-panel, .dictionary-panel, .hl-panel, .atlas-panel, .grid-modal, .grid-modal-backdrop,
     #hist-preview, .reading-mode-exit, .scroll-top-btn, .bible-header, .reader-nav .nav-btn-group,
-    .book-info-btn, .manuscript-info-btn, .trans-info-btn, #commentary-bar, .sel-btn {
+    .book-info-btn, .manuscript-info-btn, .trans-info-btn, #commentary-bar, .sel-btn, .verse-tags {
       display: none !important;
     }
     html, body, html[data-theme] body { background: #fff !important; color: #000 !important; }
@@ -5473,53 +5485,68 @@ async function setHighlightTags(book, chapter, verse, tags) {
   if (error || !data?.length) reportHighlightError('save', error || new Error('tag update matched no row'));
 }
 
+// Verses the picker acts on: the one verse, or every verse selected when it was opened
+function hlPickerTargets() {
+  if (hlPickerBulk) return hlPickerBulkVerses.slice();
+  return hlPickerVerse !== null ? [hlPickerVerse] : [];
+}
+
 function hlRenderPickerTags() {
   const section   = document.getElementById('hl-tags-section');
   const container = document.getElementById('hl-picker-tags');
   if (!section || !container) return;
-  section.style.display = hlPickerBulk ? 'none' : '';
-  if (hlPickerBulk) return;
-  const key  = hlPickerVerse !== null ? `${currentBook.name}:${currentChapter}:${hlPickerVerse}` : null;
-  const tags = (key && HIGHLIGHT_CACHE[key]?.tags) || [];
+  const targets = hlPickerTargets();
+  section.style.display = targets.length ? '' : 'none';
+  const label = section.querySelector('.hl-tags-label');
+  if (label) label.textContent = targets.length > 1 ? `Tags · all ${targets.length} verses` : 'Tags';
+  // With several verses, show the tags they all share; removing one removes it from all of them
+  const tagLists = targets.map(v => HIGHLIGHT_CACHE[`${currentBook.name}:${currentChapter}:${v}`]?.tags || []);
+  const tags = tagLists.length ? tagLists.reduce((common, list) => common.filter(t => list.includes(t))) : [];
   container.innerHTML = tags.map(t => {
     const safe = t.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     return `<span class="hl-picker-tag">${safe}<button class="hl-picker-tag-rm" data-tag="${safe}" onclick="hlRemovePickerTag(this.dataset.tag)">×</button></span>`;
   }).join('');
 }
 
-function hlRemovePickerTag(tag) {
-  if (hlPickerVerse === null) return;
-  const key   = `${currentBook.name}:${currentChapter}:${hlPickerVerse}`;
-  const entry = HIGHLIGHT_CACHE[key];
-  if (!entry) return;
-  entry.tags = (entry.tags || []).filter(t => t !== tag);
-  setHighlightTags(currentBook.name, currentChapter, hlPickerVerse, entry.tags);
+function hlAfterTagChange() {
   hlRenderPickerTags();
+  applyHighlightsToPage(); // refresh the tag chips shown in the text
   const panel = document.getElementById('hl-panel');
   if (panel && panel.classList.contains('visible')) renderHighlightsPanel();
 }
 
+function hlRemovePickerTag(tag) {
+  hlPickerTargets().forEach(v => {
+    const entry = HIGHLIGHT_CACHE[`${currentBook.name}:${currentChapter}:${v}`];
+    if (!entry || !(entry.tags || []).includes(tag)) return;
+    entry.tags = entry.tags.filter(t => t !== tag);
+    setHighlightTags(currentBook.name, currentChapter, v, entry.tags);
+  });
+  hlAfterTagChange();
+}
+
 function hlAddTagFromInput() {
   const input = document.getElementById('hl-tag-input');
-  if (!input || hlPickerVerse === null) { if (input) input.value = ''; return; }
+  const targets = hlPickerTargets();
+  if (!input || !targets.length) { if (input) input.value = ''; return; }
   const raw = input.value.trim();
   if (!raw) return;
   const newTags = raw.split(/[,，]+/).map(t => t.trim().toLowerCase()).filter(Boolean);
-  const key     = `${currentBook.name}:${currentChapter}:${hlPickerVerse}`;
-  let entry = HIGHLIGHT_CACHE[key];
-  if (!entry) {
-    // Auto-create a yellow highlight so the tag has somewhere to live
-    setHighlight(currentBook.name, currentChapter, hlPickerVerse, 'yellow', 'highlight', null, null);
-    entry = HIGHLIGHT_CACHE[key];
-    _hlSyncSwatchActive();
-  }
-  if (!entry) { input.value = ''; return; }
-  entry.tags = [...new Set([...(entry.tags || []), ...newTags])].slice(0, 10);
-  setHighlightTags(currentBook.name, currentChapter, hlPickerVerse, entry.tags);
+  targets.forEach(v => {
+    const key = `${currentBook.name}:${currentChapter}:${v}`;
+    let entry = HIGHLIGHT_CACHE[key];
+    if (!entry) {
+      // Auto-create a yellow highlight so the tag has somewhere to live
+      setHighlight(currentBook.name, currentChapter, v, 'yellow', 'highlight', null, null);
+      entry = HIGHLIGHT_CACHE[key];
+    }
+    if (!entry) return;
+    entry.tags = [...new Set([...(entry.tags || []), ...newTags])].slice(0, 10);
+    setHighlightTags(currentBook.name, currentChapter, v, entry.tags);
+  });
+  _hlSyncSwatchActive();
   input.value = '';
-  hlRenderPickerTags();
-  const panel = document.getElementById('hl-panel');
-  if (panel && panel.classList.contains('visible')) renderHighlightsPanel();
+  hlAfterTagChange();
 }
 
 function hlTagInputKeydown(e) {
@@ -5552,12 +5579,41 @@ function applyHighlightsToPage() {
     const entry = HIGHLIGHT_CACHE[key];
     const cls = hlClassForEntry(entry);
     if (cls) el.classList.add(cls);
+    renderVerseTagChips(el, entry?.tags || []);
+  });
+}
+
+// Tag chips after the verse text (outside .verse-text, so copy/share never includes them).
+// Tapping one opens My Highlights filtered to that tag.
+function renderVerseTagChips(el, tags) {
+  let wrap = el.querySelector(':scope > .verse-tags');
+  if (!tags.length) { if (wrap) wrap.remove(); return; }
+  if (!wrap) {
+    wrap = document.createElement('span');
+    wrap.className = 'verse-tags';
+    el.appendChild(wrap);
+  }
+  const sig = tags.join('\u0001');
+  if (wrap.dataset.sig === sig) return;
+  wrap.dataset.sig = sig;
+  wrap.innerHTML = '';
+  tags.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'verse-tag';
+    b.textContent = t;
+    b.title = 'Show all verses tagged “' + t + '”';
+    b.addEventListener('click', ev => { ev.stopPropagation(); openHighlightsPanel({ tag: t }); });
+    b.addEventListener('touchstart', ev => ev.stopPropagation(), { passive: true }); // no long-press picker
+    wrap.appendChild(b);
   });
 }
 
 // ── Highlight / Underline picker ──
 let hlPickerVerse = null;       // single verse (right-click/long-press)
-let hlPickerBulk  = false;      // true when opened from selection bar
+let hlPickerBulk  = false;      // true when opened from the selection bar with 2+ verses
+let hlPickerBulkVerses = [];    // the selected verses, captured when the bulk picker opens
+let hlPickerFromSelection = false; // opened from the selection bar: clear the selection on close
 let hlPickerJustOpened = false; // blocks post-long-press synthetic click from closing picker
 let hlPickerMode  = 'highlight';
 let hlPickerUlStyle  = 'solid';
@@ -5599,11 +5655,10 @@ hlPicker.querySelectorAll('.hl-swatch').forEach(sw => {
     const ulStyle  = color && style === 'underline' ? hlPickerUlStyle  : null;
     const ulWeight = color && style === 'underline' ? hlPickerUlWeight : null;
     if (hlPickerBulk) {
-      // Bulk: apply to all selected verses and close
-      const verses = Array.from(selectedVerses);
-      verses.forEach(v => setHighlight(currentBook.name, currentChapter, v, color, style, ulStyle, ulWeight));
-      clearSelection();
-      closeHlPicker();
+      // Bulk: apply to every selected verse; stay open so tags can be added next (remove closes)
+      hlPickerBulkVerses.forEach(v => setHighlight(currentBook.name, currentChapter, v, color, style, ulStyle, ulWeight));
+      if (!color) closeHlPicker();
+      else hlRenderPickerTags();
     } else if (hlPickerVerse !== null) {
       setHighlight(currentBook.name, currentChapter, hlPickerVerse, color, style, ulStyle, ulWeight);
       if (!color) {
@@ -5619,21 +5674,28 @@ hlPicker.querySelectorAll('.hl-swatch').forEach(sw => {
 });
 
 function closeHlPicker() {
+  const wasOpen = hlPicker.classList.contains('open');
   hlPicker.classList.remove('open');
   document.getElementById('hl-backdrop').classList.remove('open');
   hlPickerVerse = null;
   hlPickerBulk  = false;
+  hlPickerBulkVerses = [];
+  if (wasOpen && hlPickerFromSelection) clearSelection();
+  hlPickerFromSelection = false;
 }
 
 document.addEventListener('click', e => {
   if (hlPickerJustOpened) { hlPickerJustOpened = false; return; }
-  if (!hlPicker.contains(e.target)) closeHlPicker();
+  // composedPath() is fixed at dispatch, so a button the picker re-rendered mid-click (tag ×) still counts as inside
+  if (!e.composedPath().includes(hlPicker)) closeHlPicker();
 });
 
 function showHighlightPicker(e, verse) {
   e.preventDefault(); e.stopPropagation();
   hlPickerVerse = verse;
   hlPickerBulk  = false;
+  hlPickerBulkVerses = [];
+  hlPickerFromSelection = false;
   const entry = HIGHLIGHT_CACHE[`${currentBook.name}:${currentChapter}:${verse}`];
   hlSetMode(entry?.style === 'underline' ? 'underline' : 'highlight');
   if (entry?.style === 'underline') {
@@ -5655,9 +5717,19 @@ function showHighlightPicker(e, verse) {
 
 function showHighlightPickerForSelection(e) {
   if (e) e.stopPropagation();
-  hlPickerVerse = null;
-  hlPickerBulk  = true;
-  hlSetMode('highlight');
+  const verses = Array.from(selectedVerses).sort((a, b) => a - b);
+  if (!verses.length) return;
+  hlPickerFromSelection = true;
+  // One selected verse behaves exactly like right-click / long-press on it (current colour, tags)
+  hlPickerVerse = verses.length === 1 ? verses[0] : null;
+  hlPickerBulk  = verses.length > 1;
+  hlPickerBulkVerses = hlPickerBulk ? verses : [];
+  const entry = hlPickerVerse !== null ? HIGHLIGHT_CACHE[`${currentBook.name}:${currentChapter}:${hlPickerVerse}`] : null;
+  hlSetMode(entry?.style === 'underline' ? 'underline' : 'highlight');
+  if (entry?.style === 'underline') {
+    hlSetUlStyle(entry.ulStyle || 'solid');
+    hlSetUlWeight(entry.ulWeight || 'medium');
+  }
   _hlSyncSwatchActive();
   hlRenderPickerTags();
   hlPicker.classList.add('open');
@@ -9259,10 +9331,22 @@ function shareCtxCopy() {
   let hlPanelFilterColor = '';
   let hlPanelFilterTag   = '';
 
-  function openHighlightsPanel() {
+  function openHighlightsPanel(opts) {
     const dd = document.getElementById('study-dropdown-menu');
     if (dd) dd.classList.remove('open');
     closeAtlasPanel();
+    if (opts && typeof opts.tag === 'string') {
+      // Opened from a tag chip: show every verse with that tag, whatever the other filters were
+      hlPanelFilterTag  = opts.tag;
+      hlPanelFilterBook = '';
+      const bookSel = document.getElementById('hl-filter-book');
+      if (bookSel) bookSel.value = '';
+      hlPanelFilterColor = '';
+      document.getElementById('hl-cf-all').classList.add('active');
+      document.querySelectorAll('#hl-color-filters .hl-cf-btn').forEach(b => b.classList.remove('active'));
+      const body = document.getElementById('hl-panel-body');
+      if (body) body.scrollTop = 0;
+    }
     document.getElementById('hl-panel').classList.add('visible');
     document.body.classList.add('hl-panel-open');
     renderHighlightsPanel();
@@ -9392,10 +9476,11 @@ function shareCtxCopy() {
     const body    = document.getElementById('hl-panel-body');
     const bookSel = document.getElementById('hl-filter-book');
 
-    // Collect all unique tags across every highlight (for the tag chip bar)
-    const allTagsSet = new Set();
-    Object.values(HIGHLIGHT_CACHE).forEach(e => (e.tags || []).forEach(t => allTagsSet.add(t)));
-    const allTags = [...allTagsSet].sort();
+    // Count every tag across all highlights (for the tag chip bar)
+    const tagCounts = {};
+    Object.values(HIGHLIGHT_CACHE).forEach(e => (e.tags || []).forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; }));
+    const allTags = Object.keys(tagCounts).sort();
+    if (hlPanelFilterTag && !tagCounts[hlPanelFilterTag]) hlPanelFilterTag = ''; // tag no longer exists
 
     // Rebuild tag filter row
     const tagRow = document.getElementById('hl-tag-filter-row');
@@ -9407,7 +9492,7 @@ function shareCtxCopy() {
         const allChip = `<button class="hl-tag-filter-chip${hlPanelFilterTag === '' ? ' active' : ''}" onclick="hlSetTagFilter('')">All tags</button>`;
         const chips = allTags.map(t => {
           const safe = hlEsc(t);
-          return `<button class="hl-tag-filter-chip${hlPanelFilterTag === t ? ' active' : ''}" data-tag="${safe}" onclick="hlSetTagFilter(this.dataset.tag)">${safe}</button>`;
+          return `<button class="hl-tag-filter-chip${hlPanelFilterTag === t ? ' active' : ''}" data-tag="${safe}" onclick="hlSetTagFilter(this.dataset.tag)">${safe} <span class="hl-tag-count">${tagCounts[t]}</span></button>`;
         }).join('');
         tagRow.innerHTML = allChip + chips;
       }
@@ -9463,7 +9548,7 @@ function shareCtxCopy() {
 
         const tags = entry.tags || [];
         const tagsHtml = tags.length
-          ? `<div class="hl-verse-tags">${tags.map(t => `<span class="hl-verse-tag">${hlEsc(t)}</span>`).join('')}</div>`
+          ? `<div class="hl-verse-tags">${tags.map(t => `<button type="button" class="hl-verse-tag${hlPanelFilterTag === t ? ' active' : ''}" data-tag="${hlEsc(t)}" onclick="event.stopPropagation();hlSetTagFilter(this.dataset.tag)" title="Show all verses tagged ${hlEsc(t)}">${hlEsc(t)}</button>`).join('')}</div>`
           : '';
 
         const bookEsc = book.replace(/'/g, "\\'");
