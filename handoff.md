@@ -308,6 +308,20 @@ Sessions are listed newest-first. Each entry captures what shipped; root-cause d
 
 ---
 
+### Session 36e — 2026-12-21 · Automated PR checks
+
+No SW change (only `.github/` and docs).
+
+First item from the structural review (see the session 36 chat): nothing ran on PRs, and all testing was ad-hoc scripts that were thrown away.
+
+- **`.github/workflows/checks.yml`** on every PR, two jobs: *Static checks* and *Smoke tests*. Failure screenshots are uploaded as an artifact.
+- **`.github/tests/static-checks.mjs`**: joins the page's inline scripts into one program at their original line numbers (they share a global scope) and lints with ESLint for undefined names, duplicate declarations and a few other definite bugs; inline `on*=` handlers are checked against it (`window.x = …` counts as a definition). Also: every tracked JSON parses, SW `REQUIRED`/`SHELL` files and `TIPTAP_SRC` exist, and with `BASE_REF` the SW version must be bumped when any deployed file changes. Verified by planting a renamed function, a duplicate function, a missing precached file and an unbumped change: all caught.
+- **Smoke tests** (`specs/`, 13 tests, ~15 s): reader + anonymous sign-in, chapter navigation, highlight persists across reload, **highlight with the service worker running** (fails with the pre-#127 worker: verified), failed save rolled back with a message, tags across two verses + inline chip → filtered My Highlights, old notes conversion + backup, Notes from the selection bar + persistence, notes search + TXT, DOCX, side-by-side divider (resize, clamp, remembered), tabs (open, switch, close fallback, return on close), phone layout.
+- **`fake-supabase.js`** replaces the church project in tests; `supabase-js`/`docx` come from pinned npm copies (supabase SRI hash matches).
+- Not covered yet: Google sign-in, NKJV (bolls), commentaries, interlinear, atlas content, iOS Safari / Firefox (only Chromium runs).
+
+---
+
 ### Session 36d — 2026-12-21 · Notes beside the reader, study tools as tabs
 
 **SW v82 → v83**
