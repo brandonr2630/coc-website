@@ -5169,6 +5169,27 @@ const HIGHLIGHT_CACHE = {};
 
 // ── Auth ──
 let currentAuthUser = null;
+let hasRealUser = false;        // true once a non-anonymous user signs in; blocks the anonymous fallback
+let anonFallbackTimer = null;
+let anonSignInPromise = null;   // in-flight anonymous sign-in, shared so overlapping triggers create one user
+
+// The only place that creates anonymous users. signOut() and the no-session fallback can both ask
+// for one within the same second; without the shared promise and the session re-check that made two.
+function ensureAnonSession() {
+  if (anonSignInPromise) return anonSignInPromise;
+  anonSignInPromise = (async () => {
+    try {
+      const { data } = await supa.auth.getSession();
+      if (data?.session || hasRealUser) return;
+      const { error } = await supa.auth.signInAnonymously();
+      if (error) throw error;
+      // onAuthStateChange (SIGNED_IN) sets currentAuthUser and loads highlights
+    } catch (err) {
+      console.error('[auth] anonymous sign-in failed', err);
+    }
+  })().finally(() => { anonSignInPromise = null; });
+  return anonSignInPromise;
+}
 
 async function initAuth() {
   // Handle password-reset redirect
@@ -5176,9 +5197,6 @@ async function initAuth() {
   if (hash.get('type') === 'recovery') {
     openAuthModal('reset');
   }
-
-  let anonFallbackTimer = null;
-  let hasRealUser = false;
 
   supa.auth.onAuthStateChange(async (event, session) => {
     clearTimeout(anonFallbackTimer);
@@ -5198,13 +5216,7 @@ async function initAuth() {
       // No session and no real user yet — fall back to anonymous browsing.
       // Guard prevents a SIGNED_OUT event from the old anonymous session
       // (fired during OAuth exchange) from overwriting a real signed-in user.
-      anonFallbackTimer = setTimeout(async () => {
-        if (hasRealUser) return;
-        const { data } = await supa.auth.signInAnonymously();
-        currentAuthUser = data?.user ?? null;
-        updateAuthUI();
-        if (currentAuthUser) loadHighlights();
-      }, 1000);
+      anonFallbackTimer = setTimeout(() => { if (!hasRealUser) ensureAnonSession(); }, 1000);
     }
   });
 
@@ -5239,13 +5251,15 @@ function updateAuthUI() {
 
 async function signOut() {
   hasRealUser = false;
-  await supa.auth.signOut();
+  const { error } = await supa.auth.signOut();
+  // supabase-js clears the local session even when the server call fails, so carry on either way
+  if (error) console.error('[auth] sign-out failed on the server', error);
+  currentAuthUser = null;
   Object.keys(HIGHLIGHT_CACHE).forEach(k => delete HIGHLIGHT_CACHE[k]);
   applyHighlightsToPage();
-  const { data } = await supa.auth.signInAnonymously();
-  currentAuthUser = data?.user ?? null;
   updateAuthUI();
-  if (currentAuthUser) loadHighlights();
+  clearTimeout(anonFallbackTimer);
+  await ensureAnonSession();
 }
 
 // ── Auth Modal ──
@@ -5365,10 +5379,42 @@ async function doResetPassword() {
 }
 
 // ── Highlights data layer ──
+// Failures used to be dropped, so a broken save or load looked like success. Report them once per burst
+// (a multi-verse highlight fires one write per verse) and keep the detail in the console.
+let hlErrorShownAt = 0;
+function reportHighlightError(action, error) {
+  console.error(`[highlights] ${action} failed`, error);
+  if (Date.now() - hlErrorShownAt < 4000) return;
+  hlErrorShownAt = Date.now();
+  const offline = navigator.onLine === false;
+  showAuthToast(action === 'load'
+    ? (offline ? 'Offline: your highlights could not be loaded' : 'Could not load your highlights. Please reload the page.')
+    : (offline ? 'Offline: highlight not saved' : 'Highlight not saved. Please try again.'));
+}
+
+// supabase-js resolves with { error } for HTTP failures but can still throw (e.g. aborted fetch)
+async function hlRequest(build) {
+  try { return await build(); } catch (error) { return { data: null, error }; }
+}
+
+// Writes to the same verse run in order, so a tag update cannot land before the insert it belongs to
+const hlWriteChain = {};
+function hlQueueWrite(key, fn) {
+  const next = (hlWriteChain[key] || Promise.resolve()).then(fn, fn);
+  hlWriteChain[key] = next;
+  next.finally(() => { if (hlWriteChain[key] === next) delete hlWriteChain[key]; });
+  return next;
+}
+
+let hlLoadSeq = 0;
 async function loadHighlights() {
-  if (!currentAuthUser) return;
-  const { data, error } = await supa.from('highlights').select('book,chapter,verse,color,style,ul_style,ul_weight,tags');
-  if (error || !data) return;
+  const user = currentAuthUser;
+  if (!user) return;
+  const seq = ++hlLoadSeq;
+  const { data, error } = await hlRequest(() =>
+    supa.from('highlights').select('book,chapter,verse,color,style,ul_style,ul_weight,tags'));
+  if (seq !== hlLoadSeq || currentAuthUser?.id !== user.id) return; // superseded by a newer load or user
+  if (error || !data) return reportHighlightError('load', error);
   Object.keys(HIGHLIGHT_CACHE).forEach(k => delete HIGHLIGHT_CACHE[k]);
   data.forEach(r => {
     HIGHLIGHT_CACHE[`${r.book}:${r.chapter}:${r.verse}`] = {
@@ -5382,7 +5428,8 @@ async function loadHighlights() {
 
 async function setHighlight(book, chapter, verse, color, style, ulStyle, ulWeight) {
   const key = `${book}:${chapter}:${verse}`;
-  const existingTags = HIGHLIGHT_CACHE[key]?.tags || [];
+  const previous = HIGHLIGHT_CACHE[key];
+  const existingTags = previous?.tags || [];
   if (color) {
     HIGHLIGHT_CACHE[key] = {
       color, style: style || 'highlight',
@@ -5393,17 +5440,23 @@ async function setHighlight(book, chapter, verse, color, style, ulStyle, ulWeigh
     delete HIGHLIGHT_CACHE[key];
   }
   applyHighlightsToPage();
-  if (!currentAuthUser) return;
-  if (color) {
-    await supa.from('highlights').upsert(
-      { user_id: currentAuthUser.id, book, chapter, verse, color,
-        style: style || 'highlight', ul_style: ulStyle || null, ul_weight: ulWeight || null,
-        tags: existingTags.length ? existingTags : null },
-      { onConflict: 'user_id,book,chapter,verse' }
-    );
-  } else {
-    await supa.from('highlights').delete().match({ user_id: currentAuthUser.id, book, chapter, verse });
+  const mine = HIGHLIGHT_CACHE[key]; // undefined for a removal
+  const user = currentAuthUser;
+  if (!user) return reportHighlightError('save', new Error('no session'));
+  const { error } = await hlQueueWrite(key, () => hlRequest(() => color
+    ? supa.from('highlights').upsert(
+        { user_id: user.id, book, chapter, verse, color,
+          style: style || 'highlight', ul_style: ulStyle || null, ul_weight: ulWeight || null,
+          tags: existingTags.length ? existingTags : null },
+        { onConflict: 'user_id,book,chapter,verse' })
+    : supa.from('highlights').delete().match({ user_id: user.id, book, chapter, verse })));
+  if (!error) return;
+  // Undo the optimistic change so the page matches what is stored, unless the verse changed again since
+  if (HIGHLIGHT_CACHE[key] === mine && currentAuthUser?.id === user.id) {
+    if (previous) HIGHLIGHT_CACHE[key] = previous; else delete HIGHLIGHT_CACHE[key];
+    applyHighlightsToPage();
   }
+  reportHighlightError('save', error);
 }
 
 async function setHighlightTags(book, chapter, verse, tags) {
@@ -5411,9 +5464,13 @@ async function setHighlightTags(book, chapter, verse, tags) {
   const entry = HIGHLIGHT_CACHE[key];
   if (!entry) return;
   entry.tags = tags;
-  if (!currentAuthUser) return;
-  await supa.from('highlights').update({ tags: tags.length ? tags : null })
-    .match({ user_id: currentAuthUser.id, book, chapter, verse });
+  const user = currentAuthUser;
+  if (!user) return reportHighlightError('save', new Error('no session'));
+  // .select() returns the updated rows: zero rows means nothing was stored, which is a failure too
+  const { data, error } = await hlQueueWrite(key, () => hlRequest(() =>
+    supa.from('highlights').update({ tags: tags.length ? tags : null })
+      .match({ user_id: user.id, book, chapter, verse }).select('verse')));
+  if (error || !data?.length) reportHighlightError('save', error || new Error('tag update matched no row'));
 }
 
 function hlRenderPickerTags() {
