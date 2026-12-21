@@ -308,6 +308,15 @@ Sessions are listed newest-first. Each entry captures what shipped; root-cause d
 
 ---
 
+### Session 36i — 2026-12-21 · Clearer after-deploy check; GreenGeeks blocks GitHub at times
+
+No SW change (only `.github/` and docs).
+
+- After #135 deployed, the after-deploy check failed with "live <unreachable>" five times while the site was up and on v86 (checked from this session, which can now reach `toddsroadcoctt.org`). Together with the SSH timeouts on two deploys today, this points to **GreenGeeks' firewall intermittently blocking GitHub's runners**. **Owner action suggested:** ask GreenGeeks to allow GitHub Actions' IP ranges (`https://api.github.com/meta`, key `actions`) for SSH and HTTPS.
+- The check is now `.github/scripts/check-live.sh` (runnable locally) and says which of three things happened: *GitHub could not reach the site* (with curl's error and the firewall explanation), *the site answered with an error* (HTTP code; 403 = firewall/security rule, 5xx = server), or *the deploy is not live* (wrong version → run a full redeploy). Six tries, 30 s apart. Tested here against the live site (pass), a wrong version, a 404 and an unreachable host.
+
+---
+
 ### Session 36h — 2026-12-21 · Notes sync across devices
 
 **SW v85 → v86** · **Needs the SQL in `.github/sql/notes_sessions.sql` run once in the church project** (Supabase → SQL Editor). Until then the reader shows "Sync unavailable" and notes stay on the device.

@@ -2,8 +2,9 @@ name: After deploy
 
 # Runs after every "Deploy to cPanel" run.
 #  • Success → check the live site serves this commit's service-worker version (catches
-#    "merged but not live"), and log the headers GreenGeeks sends for a data file (the worker's
-#    daily data check relies on ETag / Last-Modified).
+#    "merged but not live"; .github/scripts/check-live.sh explains each failure in plain words),
+#    and log the headers GreenGeeks sends for a data file (the worker's daily data check relies
+#    on ETag / Last-Modified).
 #  • Failure of an automatic (push) deploy → wait, then start one full redeploy. GreenGeeks
 #    sometimes refuses SSH for a while (connection timed out on port 22). A failed manual or
 #    retried deploy is not retried again, so this cannot loop; a failure stays red and GitHub
@@ -31,19 +32,14 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          sparse-checkout: service-worker.js
+          sparse-checkout: |
+            service-worker.js
+            .github/scripts/check-live.sh
           sparse-checkout-cone-mode: false
+      # Tells apart: GitHub can't connect (often GreenGeeks' firewall), an error page, and a
+      # deploy that isn't live. Run it locally the same way: .github/scripts/check-live.sh
       - name: Compare service-worker versions
-        run: |
-          expected=$(grep -o "coc-bible-v[0-9]*" service-worker.js | head -1)
-          for attempt in 1 2 3 4 5; do
-            live=$(curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "$SITE/service-worker.js?check=$GITHUB_RUN_ID-$attempt" | grep -o "coc-bible-v[0-9]*" | head -1 || true)
-            echo "attempt $attempt: expected $expected, live ${live:-<unreachable>}"
-            [ "$live" = "$expected" ] && { echo "Live site is on $expected"; exit 0; }
-            sleep 30
-          done
-          echo "::error::The live site serves ${live:-nothing} but this deploy should have put $expected live. Run a full redeploy: Actions → Deploy to cPanel → Run workflow."
-          exit 1
+        run: .github/scripts/check-live.sh "$SITE"
       - name: Data file headers (for the worker's daily check)
         if: always()
         run: |
