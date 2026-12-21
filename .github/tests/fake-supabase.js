@@ -1,12 +1,19 @@
 // An in-memory stand-in for the church Supabase project, so tests never create users or rows
 // in the real one. Covers what the reader uses: anonymous sign-in, session refresh/user/logout,
-// and the `highlights` table (select, upsert, update, delete) with per-user rows like RLS.
+// and the `highlights` and `notes_sessions` tables (select, upsert, update, delete) with per-user
+// rows like RLS. `missingTables` simulates a table that has not been created yet.
 const SUPA = /^https:\/\/[a-z0-9]+\.supabase\.co\//;
 
 const b64url = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
 
 export class FakeSupabase {
-  constructor() { this.users = new Map(); this.rows = []; this.signups = 0; this.requests = []; }
+  constructor() {
+    this.users = new Map(); this.tables = { highlights: [], notes_sessions: [] };
+    this.missingTables = new Set(); this.writes = []; this.signups = 0; this.requests = [];
+  }
+  get rows() { return this.tables.highlights; }       // older tests read the highlights table as .rows
+  set rows(v) { this.tables.highlights = v; }
+  get notes() { return this.tables.notes_sessions; }
 
   // A signed-up (non-anonymous) account; its password is always 'correct horse'
   addAccount(email) {
@@ -73,38 +80,45 @@ export class FakeSupabase {
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors });
     if (path === '/auth/v1/settings') return json(200, { external: { google: true, email: true, anonymous_users: true } });
 
-    // ── highlights table ──
-    if (path === '/rest/v1/highlights') {
+    // ── Tables (highlights, notes_sessions): per-user rows, like row-level security ──
+    const table = (path.match(/^\/rest\/v1\/([a-z_]+)$/) || [])[1];
+    if (table) {
+      if (this.missingTables.has(table)) return json(404, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` });
+      const rows = this.tables[table] || (this.tables[table] = []);
       const user = this.userFrom(req);
-      const mine = r => user && r.user_id === user.id;               // row-level security
+      const mine = r => user && r.user_id === user.id;
       const filters = [...url.searchParams].filter(([k]) => !['select', 'on_conflict', 'columns'].includes(k))
         .map(([k, v]) => [k, v.replace(/^eq\./, '')]);
       const match = r => mine(r) && filters.every(([k, v]) => String(r[k]) === v);
-      const wantsRows = /return=representation/.test(req.headers()['prefer'] || '');
+      const prefer = req.headers()['prefer'] || '';
+      const wantsRows = /return=representation/.test(prefer);
       if (req.method() === 'GET') {
-        const rows = this.rows.filter(mine);
-        return json(200, rows, { 'content-range': `0-${Math.max(rows.length - 1, 0)}/*` });
+        const out = rows.filter(match);
+        return json(200, out, { 'content-range': `0-${Math.max(out.length - 1, 0)}/*` });
       }
-      if (req.method() === 'POST') {   // upsert on (user_id, book, chapter, verse)
+      if (req.method() === 'POST') {   // upsert on the on_conflict columns
         const body = [].concat(JSON.parse(req.postData() || '[]'));
-        if (body.some(r => !user || r.user_id !== user.id)) return json(403, { message: 'new row violates row-level security policy' });
-        const keepExisting = /resolution=ignore-duplicates/.test(req.headers()['prefer'] || '');
+        const denied = body.some(r => !user || r.user_id !== user.id) || (table === 'notes_sessions' && user && user.is_anonymous);
+        if (denied) return json(403, { code: '42501', message: 'new row violates row-level security policy' });
+        const keys = (url.searchParams.get('on_conflict') || 'id').split(',');
+        const keepExisting = /resolution=ignore-duplicates/.test(prefer);
         const written = [];
         body.forEach(r => {
-          const i = this.rows.findIndex(x => x.user_id === r.user_id && x.book === r.book && x.chapter === r.chapter && x.verse === r.verse);
-          if (i >= 0) { if (!keepExisting) { this.rows[i] = { ...this.rows[i], ...r }; written.push(this.rows[i]); } }
-          else { const row = { id: 'h' + this.rows.length, ...r }; this.rows.push(row); written.push(row); }
+          const i = rows.findIndex(x => keys.every(k => x[k] === r[k]));
+          if (i >= 0) { if (!keepExisting) { rows[i] = { ...rows[i], ...r }; written.push(rows[i]); } }
+          else { const row = { ...r }; rows.push(row); written.push(row); }
         });
+        this.writes.push({ table, count: body.length });
         return json(201, wantsRows ? written : undefined);   // like Postgres: skipped rows are not returned
       }
       if (req.method() === 'PATCH') {
         const patch = JSON.parse(req.postData() || '{}');
-        const hit = this.rows.filter(match);
+        const hit = rows.filter(match);
         hit.forEach(r => Object.assign(r, patch));
         return json(200, wantsRows ? hit : undefined);
       }
       if (req.method() === 'DELETE') {
-        this.rows = this.rows.filter(r => !match(r));
+        this.tables[table] = rows.filter(r => !match(r));
         return json(204, undefined);
       }
     }

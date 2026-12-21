@@ -12,7 +12,7 @@
 // CACHE is versioned and replaced on every bump. DATA_CACHE survives bumps, so offline readers
 // keep their translations after an update; changed data files are picked up by the daily check.
 
-const CACHE = 'coc-bible-v85';
+const CACHE = 'coc-bible-v86';
 const DATA_CACHE = 'coc-bible-data-v1';   // bump only if the data cache's format changes
 const META_URL = '/__sw-checked__';      // in DATA_CACHE: { url: last check time }
 

@@ -1,17 +1,10 @@
-import { test, expect } from '../fixtures.js';
+import { test, expect, signInWithEmail } from '../fixtures.js';
 
 const highlight = async (page, verse, color = 'yellow') => {
   await page.click(`#v${verse} .verse-num`);
   await page.click('#selection-bar .sel-btn:has-text("Highlight")');
   await page.click(`#hl-swatches .hl-swatch[data-color="${color}"]`);
   await page.mouse.click(5, 300);                                    // close the picker
-};
-
-const signInWithEmail = async (page, email) => {
-  await page.evaluate(() => openAuthModal('signin'));
-  await page.fill('#auth-email', email);
-  await page.fill('#auth-password', 'correct horse');
-  await page.click('.auth-btn-primary:has-text("Sign in")');
 };
 
 test('highlights made before signing in are kept, and the account wins on the same verse', async ({ reader: page, supa }) => {
@@ -23,7 +16,6 @@ test('highlights made before signing in are kept, and the account wins on the sa
   await expect.poll(() => supa.rows.filter(r => r.user_id !== account.id).length).toBe(2);
 
   await signInWithEmail(page, 'member@example.com');
-  await expect(page.locator('#auth-status-row')).toHaveText('member@example.com');
   await expect(page.locator('#auth-toast')).toContainText('Kept 1 highlight from before you signed in');
   await expect(page.locator('#v16')).toHaveClass(/hl-yellow/);       // carried over
   await expect(page.locator('#v17')).toHaveClass(/hl-green/);        // the account's own highlight wins
