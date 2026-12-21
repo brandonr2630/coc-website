@@ -1749,7 +1749,6 @@
 
 
     /* ── NOTES PANEL (full-page) ── */
-    .notes-panel-resize-handle { display: none !important; }
 
     .notes-panel {
       display: none;
@@ -1870,6 +1869,45 @@
     #notes-fmt-toolbar .notes-fmt-btn.active { border-color: var(--green); color: var(--green-dark); background: var(--highlight); }
     .notes-fmt-mark span { background: #fff3a3; color: #3a3a3a; padding: 0 3px; border-radius: 2px; }
     @media (max-width: 560px) { .notes-fmt-wide { display: none; } }
+
+    /* ── Notes side by side with the reader (860 px and wider; see notesApplySplit) ──
+       Reader on the left, notes on the right. --notes-w is set on <html> from the saved split;
+       the divider drags it. Right-anchored study panels get margin-right: var(--notes-w), which
+       moves them to the left of the notes without touching their own offsets or animations. */
+    .notes-split-handle { display: none; }
+    body.notes-split { padding-right: var(--notes-w); }
+    body.notes-split .notes-panel {
+      left: auto; right: 0; width: var(--notes-w);
+      border-left: 1px solid var(--line); box-shadow: -4px 0 18px rgba(0,0,0,0.06);
+    }
+    body.notes-split .notes-panel-head > * { max-width: none; }
+    body.notes-split .notes-editor, body.notes-split .notes-export-bar { max-width: none; }
+    body.notes-split nav { right: var(--notes-w); }
+    body.notes-split .reader-pill, body.notes-split .selection-bar {
+      left: calc((100vw - var(--notes-w)) / 2);
+      max-width: calc(100vw - var(--notes-w) - 24px);
+    }
+    body.notes-split .notes-toast { left: calc(100vw - var(--notes-w) / 2); }
+    body.notes-split .strongs-panel, body.notes-split .dictionary-panel, body.notes-split .hl-panel,
+    body.notes-split .atlas-panel, body.notes-split .scroll-top-btn, body.notes-split .reading-mode-exit {
+      margin-right: var(--notes-w);
+    }
+    body.notes-split .atlas-panel.atlas-wide { width: min(1000px, calc(100vw - var(--notes-w) - 40px)); }
+    body.notes-split .notes-sessions-sidebar { right: var(--notes-w); left: auto; }
+    body.notes-split .notes-split-handle {
+      display: block; position: fixed; top: 0; bottom: 0; z-index: 650;
+      right: calc(var(--notes-w) - 5px); width: 10px;
+      cursor: col-resize; touch-action: none; background: transparent;
+    }
+    body.notes-split .notes-split-handle::after {
+      content: ''; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px;
+      border-radius: 4px; background: var(--line); transition: background 0.15s, height 0.15s;
+    }
+    body.notes-split .notes-split-handle:hover::after,
+    body.notes-split .notes-split-handle:focus-visible::after,
+    body.notes-resizing .notes-split-handle::after { background: var(--green); height: 72px; margin-top: -36px; }
+    body.notes-split .notes-split-handle:focus-visible { outline: none; }
+    body.notes-resizing, body.notes-resizing * { cursor: col-resize !important; user-select: none !important; }
     .notes-empty {
       padding: 32px 16px; text-align: center;
       font-size: 0.85rem; color: var(--charcoal-light); line-height: 1.6;
@@ -8382,7 +8420,9 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
       <!-- Sessions rendered here -->
     </div>
   </div>
-  <div class="notes-panel-resize-handle" id="notes-resize-handle" title="Drag to resize"></div>
+  <div class="notes-split-handle" id="notes-split-handle" role="separator" aria-orientation="vertical"
+       aria-label="Resize notes and reader" aria-controls="notes-panel" tabindex="0"
+       title="Drag to resize · double-click to reset"></div>
   <div class="notes-panel" id="notes-panel">
     <div class="notes-panel-head">
       <div class="notes-panel-toprow">
@@ -8810,6 +8850,68 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
   }
 
   // ── Panel ──
+  // ── Side by side (wide screens) ──
+  const NOTES_SPLIT_KEY = 'coc_notes_split';  // saved notes share of the window width (0–1)
+  const NOTES_SPLIT_DEFAULT = 0.42;
+  const NOTES_MIN_W = 300, READER_MIN_W = 380;
+  const notesSplitMQ = window.matchMedia('(min-width: 860px)');
+
+  function notesClampWidth(px) {
+    return Math.round(Math.max(NOTES_MIN_W, Math.min(window.innerWidth - READER_MIN_W, px)));
+  }
+
+  function notesSetWidth(px, persist) {
+    const w = notesClampWidth(px);
+    document.documentElement.style.setProperty('--notes-w', w + 'px');
+    const handle = document.getElementById('notes-split-handle');
+    handle.setAttribute('aria-valuenow', String(Math.round(w / window.innerWidth * 100)));
+    if (persist) lsSet(NOTES_SPLIT_KEY, (w / window.innerWidth).toFixed(4));
+  }
+
+  // Switch between side-by-side and full-screen notes to suit the window
+  function notesApplySplit() {
+    const on = notesSplitMQ.matches && document.getElementById('notes-panel').classList.contains('visible');
+    document.body.classList.toggle('notes-split', on);
+    if (!on) { document.documentElement.style.removeProperty('--notes-w'); return; }
+    const saved = parseFloat(lsGet(NOTES_SPLIT_KEY));
+    notesSetWidth((saved > 0 && saved < 1 ? saved : NOTES_SPLIT_DEFAULT) * window.innerWidth, false);
+  }
+  notesSplitMQ.addEventListener('change', notesApplySplit);
+  window.addEventListener('resize', () => { if (document.body.classList.contains('notes-split')) notesApplySplit(); });
+
+  (function initNotesSplitHandle() {
+    const handle = document.getElementById('notes-split-handle');
+    handle.setAttribute('aria-valuemin', '0');
+    handle.setAttribute('aria-valuemax', '100');
+    handle.addEventListener('pointerdown', e => {
+      if (!document.body.classList.contains('notes-split')) return;
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      document.body.classList.add('notes-resizing');
+      const move = ev => notesSetWidth(window.innerWidth - ev.clientX, false);
+      const end = ev => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', end);
+        handle.removeEventListener('pointercancel', end);
+        document.body.classList.remove('notes-resizing');
+        notesSetWidth(window.innerWidth - ev.clientX, true);
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    });
+    handle.addEventListener('dblclick', () => notesSetWidth(NOTES_SPLIT_DEFAULT * window.innerWidth, true));
+    handle.addEventListener('keydown', e => {
+      const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--notes-w')) || 0;
+      const step = e.shiftKey ? 80 : 24;
+      // The divider moves with the arrow: left widens the notes, right narrows them
+      const next = { ArrowLeft: cur + step, ArrowRight: cur - step, Home: window.innerWidth, End: 0 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      notesSetWidth(next, true);
+    });
+  })();
+
   function toggleNotesPanel() {
     document.getElementById('notes-panel').classList.contains('visible')
       ? closeNotesPanel() : openNotesPanel();
@@ -8821,6 +8923,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     panel.classList.add('visible');
     document.body.classList.add('notes-open');
     document.getElementById('btn-notes').classList.add('active');
+    notesApplySplit();
     renderNotesPanel();
   }
 
@@ -8830,6 +8933,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     document.body.classList.remove('notes-open');
     document.getElementById('btn-notes').classList.remove('active');
     closeNotesSidebar();
+    notesApplySplit();
   }
 
   function renderNotesPanel() {
@@ -8842,7 +8946,7 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
   function notesGoToScripture(a) {
     const book = BOOKS.find(b => b.name === a.book);
     if (!book || !a.chapter) return;
-    closeNotesPanel();
+    if (!document.body.classList.contains('notes-split')) closeNotesPanel();
     currentBook = book;
     currentChapter = +a.chapter;
     if (book.testament !== currentTestament) setTestamentSilent(book.testament);
