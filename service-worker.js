@@ -1,10 +1,20 @@
 // COC Bible Reader — Service Worker
-// Strategy:
-//   App shell  → pre-cached on install
-//   Local JSONs → cached on first fetch (cache-on-demand)
-//   External APIs (bolls.life, fonts) → network only
+//
+// Only requests on the ALLOW-LIST are handled; everything else goes to the network untouched
+// (so a new outside service can never be cached by accident, as Supabase once was).
+//
+//   Pages, *.html, service-worker.js, atlas.js → network first (4 s), cache fallback   [CACHE]
+//   App files: icons, manifest, the Tiptap bundle    → cache first                      [CACHE]
+//   Data: *.json, *.webp, /plates/…                    → cache first, re-checked at most
+//                                                        daily with ETag/Last-Modified   [DATA_CACHE]
+//   Pinned CDN libraries (exact versions)            → cache first, never re-checked   [DATA_CACHE]
+//
+// CACHE is versioned and replaced on every bump. DATA_CACHE survives bumps, so offline readers
+// keep their translations after an update; changed data files are picked up by the daily check.
 
-const CACHE = 'coc-bible-v84';
+const CACHE = 'coc-bible-v85';
+const DATA_CACHE = 'coc-bible-data-v1';   // bump only if the data cache's format changes
+const META_URL = '/__sw-checked__';      // in DATA_CACHE: { url: last check time }
 
 // The page itself must cache or install fails; the rest are best-effort so one
 // missing asset (e.g. a 404 after a partial deploy) cannot block the worker.
@@ -21,13 +31,20 @@ const SHELL = [
   '/tiptap-3.35.3.min.js', // notes editor (loaded on first open of Notes)
 ];
 
-// Never cache — requires live network
-// Also the big commentary JSONs (9-31 MB): streaming them through the worker into Cache Storage fails on
-// phones (dropped connection or storage quota) and surfaces as a bare "Failed to fetch". The browser's
-// HTTP cache handles them fine.
-// Supabase (highlights + auth) must never be cached: its responses depend on who is signed in, and
-// Cache Storage ignores the Authorization header, so a cached answer would be served to every user.
-const NETWORK_ONLY = /bolls\.life|fonts\.googleapis\.com|fonts\.gstatic\.com|\.supabase\.co\/|\/(adam-clarke|matthew-henry|jamieson-fausset-brown)\.json$/;
+// Same-site files that must not go through the worker: the big commentary JSONs (9-31 MB).
+// Streaming them into Cache Storage fails on phones (dropped connection or storage quota) and
+// surfaces as a bare "Failed to fetch"; the browser's HTTP cache handles them fine.
+const SAME_ORIGIN_BYPASS = /\/(adam-clarke|matthew-henry|jamieson-fausset-brown)\.json$/;
+
+// Cross-origin files that may be cached: exact, versioned library builds only
+const CDN_ALLOW = [
+  /^https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.118\.0\//,
+  /^https:\/\/cdn\.jsdelivr\.net\/npm\/docx@8\.5\.0\//,
+];
+
+const DAY = 24 * 3600 * 1000;
+const RECHECK_WITH_VALIDATORS = DAY;          // ETag / Last-Modified: a 304 costs a few hundred bytes
+const RECHECK_WITHOUT_VALIDATORS = 7 * DAY;   // no validators: the check is a full download
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -41,26 +58,55 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
-        keys.filter(k => k !== CACHE).map(k => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const data = await caches.open(DATA_CACHE);
+    for (const key of keys) {
+      if (key === CACHE || key === DATA_CACHE) continue;
+      // Older versions kept data in the versioned cache: move it across instead of losing it
+      if (key.startsWith('coc-bible-v')) {
+        const old = await caches.open(key);
+        for (const req of await old.keys()) {
+          if (classify(new URL(req.url), req) === 'data' && !(await data.match(req))) {
+            const res = await old.match(req);
+            if (res) await data.put(req, res).catch(() => {});
+          }
+        }
+      }
+      await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
 });
 
-// Pages, the worker script and atlas.js: network-first so a deploy shows up on the next load
-// instead of the one after. Falls back to cache when offline or the network is slow.
-const NETWORK_FIRST_TIMEOUT_MS = 4000;
-
-function isNetworkFirst(request, url) {
-  return request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/service-worker.js' || url.pathname === '/atlas.js';
+// Which strategy a request gets; null = not handled by the worker
+function classify(url, request) {
+  if (request.method !== 'GET') return null;
+  if (url.origin !== self.location.origin) return CDN_ALLOW.some(re => re.test(url.href)) ? 'library' : null;
+  if (url.pathname.startsWith('/.') || url.pathname === META_URL) return null;
+  if (SAME_ORIGIN_BYPASS.test(url.pathname)) return null;
+  if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/'
+      || url.pathname === '/service-worker.js' || url.pathname === '/atlas.js') return 'page';
+  if (/\.(json|webp)$/.test(url.pathname) || url.pathname.startsWith('/plates/')) return 'data';
+  return 'app';
 }
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  const kind = classify(new URL(request.url), request);
+  if (!kind) return;                       // not on the allow-list: browser default
+  if (kind === 'page') event.respondWith(networkFirst(request));
+  else if (kind === 'data') event.respondWith(dataFirst(request, event));
+  else if (kind === 'library') event.respondWith(cacheFirst(request, DATA_CACHE, false));
+  else event.respondWith(cacheFirst(request, CACHE, true));
+});
+
+// ── Pages: network first so a deploy shows up on the next load, cache when offline or slow ──
+const NETWORK_FIRST_TIMEOUT_MS = 4000;
 
 function networkFirst(request) {
   const fromNetwork = fetch(request, { cache: 'no-cache' }).then(response => {
-    if (response.ok && request.method === 'GET') {
+    if (response.ok) {
       const clone = response.clone();
       caches.open(CACHE).then(cache => cache.put(request, clone));
     }
@@ -77,37 +123,66 @@ function networkFirst(request) {
   );
 }
 
-self.addEventListener('fetch', event => {
-  const { request } = event;
-  const url = new URL(request.url);
-
-  // Pass external API calls straight through
-  if (NETWORK_ONLY.test(url.href)) return;
-
-  if (isNetworkFirst(request, url)) {
-    event.respondWith(networkFirst(request));
-    return;
+// ── App files and pinned libraries: cache first ──
+async function cacheFirst(request, cacheName, revalidate) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  // no-cache = revalidate: the host's max-age (~15 days) must not feed stale files into a fresh cache.
+  // Pinned library URLs never change, so they need no revalidation.
+  const response = await fetch(request, revalidate ? { cache: 'no-cache' } : undefined);
+  if (response.ok) {
+    const clone = response.clone();
+    caches.open(cacheName).then(cache => cache.put(request, clone));
   }
+  return response;
+}
 
-  // Cache-first for everything else (JSON data, icons)
-  event.respondWith(
-    caches.match(request).then(cached => {
-      if (cached) return cached;
-      // no-cache = revalidate: the host's max-age (~15 days) must not feed stale files into a fresh cache
-      return fetch(request, { cache: 'no-cache' }).then(response => {
-        if (response.ok && request.method === 'GET') {
-          const clone = response.clone();
-          caches.open(CACHE).then(cache => cache.put(request, clone));
-        }
-        return response;
-      }).catch(() => {
-        // Offline fallback for navigation requests
-        if (request.mode === 'navigate') {
-          return caches.match('/bible-reader.html');
-        }
-      });
-    })
-  );
-});
+// ── Data: cache first; re-checked in the background when due ──
+async function dataFirst(request, event) {
+  const cache = await caches.open(DATA_CACHE);
+  const cached = await cache.match(request);
+  if (cached) {
+    event.waitUntil(recheckIfDue(cache, request, cached));
+    return cached;
+  }
+  const response = await fetch(request, { cache: 'no-cache' });
+  if (response.ok) {
+    await cache.put(request, response.clone());
+    await markChecked(cache, request.url);
+  }
+  return response;
+}
 
+async function readMeta(cache) {
+  const res = await cache.match(META_URL);
+  try { return res ? await res.json() : {}; } catch (e) { return {}; }
+}
 
+let metaWrite = Promise.resolve();   // serialise read-modify-write of the meta entry
+function markChecked(cache, url) {
+  metaWrite = metaWrite.then(async () => {
+    const meta = await readMeta(cache);
+    meta[url] = Date.now();
+    await cache.put(META_URL, new Response(JSON.stringify(meta), { headers: { 'content-type': 'application/json' } }));
+  }).catch(() => {});
+  return metaWrite;
+}
+
+async function recheckIfDue(cache, request, cached) {
+  try {
+    const etag = cached.headers.get('etag');
+    const modified = cached.headers.get('last-modified');
+    const meta = await readMeta(cache);
+    const due = (etag || modified) ? RECHECK_WITH_VALIDATORS : RECHECK_WITHOUT_VALIDATORS;
+    if (meta[request.url] && Date.now() - meta[request.url] < due) return;
+    const headers = {};
+    if (etag) headers['If-None-Match'] = etag;
+    if (modified) headers['If-Modified-Since'] = modified;
+    const response = await fetch(request.url, { headers, cache: 'no-store' });
+    if (response.status === 304) return markChecked(cache, request.url);
+    if (response.ok) {
+      await cache.put(request, response);   // used from the next load
+      return markChecked(cache, request.url);
+    }
+  } catch (e) { /* offline or failed: try again next time */ }
+}

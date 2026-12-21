@@ -150,7 +150,8 @@ if (!base) {
   const before = version(git('show', `${mergeBase}:service-worker.js`));
   const after = version(sw);
   if (deployed.length && after <= before) {
-    fail('service-worker.js', 7, `Deployed files changed (${deployed.slice(0, 5).join(', ')}${deployed.length > 5 ? ', …' : ''}) but the cache version is still v${after}. Run .github/scripts/bump-sw.sh`);
+    const line = sw.split('\n').findIndex(l => /const CACHE\s*=/.test(l)) + 1;
+    fail('service-worker.js', line || null, `Deployed files changed (${deployed.slice(0, 5).join(', ')}${deployed.length > 5 ? ', …' : ''}) but the cache version is still v${after}. Run .github/scripts/bump-sw.sh`);
   } else {
     console.log(deployed.length ? `  v${before} → v${after}` : '  no deployed files changed');
   }

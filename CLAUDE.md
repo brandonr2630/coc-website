@@ -8,7 +8,7 @@ Static HTML/CSS/JS church site. No build system or bundler — files deployed as
 
 - **`index.html`** — main site page
 - **`bible-reader.html`** (~9 900 lines) — entire Bible reader app (inline CSS + JS)
-- **`service-worker.js`** — PWA offline; network-first for pages/`service-worker.js`, cache-first for JSON data; network-only for `bolls.life` and Google Fonts. Current `CACHE` name: see `service-worker.js` line 7. **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
+- **`service-worker.js`** — PWA offline. **Allow-list:** only same-site files and the pinned CDN libraries go through it; everything else (Supabase, bolls.life, fonts, the three big commentaries) goes straight to the network. Pages network-first; app files cache-first; data (`*.json`, `*.webp`, `plates/`) cache-first in a cache that survives version bumps, re-checked daily with ETag/Last-Modified. Current `CACHE` name: the `CACHE` constant near the top of `service-worker.js` (data lives in a separate `DATA_CACHE` that survives bumps). **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
   ```bash
   .github/scripts/bump-sw.sh
   ```
