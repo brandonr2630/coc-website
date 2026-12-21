@@ -1766,8 +1766,7 @@
 
     /* Constrain notes content for readability on large screens */
     .notes-panel-head,
-    .notes-intro-wrap,
-    .notes-list,
+    .notes-editor,
     .notes-export-bar {
       max-width: 860px;
       width: 100%;
@@ -1814,10 +1813,63 @@
     .notes-title-input::placeholder { color: var(--charcoal-light); font-style: italic; }
     .notes-date { font-size: 0.72rem; color: var(--charcoal-light); white-space: nowrap; }
 
-    .notes-list {
-      flex: 1; overflow-y: auto;
-      padding: 14px 14px 20px;
+    /* ── Notes document (Tiptap) ── */
+    .notes-editor { flex: 1; overflow-y: auto; padding: 6px 18px 40px; }
+    .notes-editor .ProseMirror {
+      outline: none; min-height: 60vh;
+      font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.08rem; font-weight: 500;
+      line-height: 1.7; color: var(--charcoal);
     }
+    .notes-editor .ProseMirror:focus, .notes-editor .ProseMirror:focus-visible { outline: none; box-shadow: none; }
+    .notes-editor .ProseMirror > * + * { margin-top: 0.45em; }
+    .notes-editor .ProseMirror p { margin: 0; }
+    .notes-editor .ProseMirror h2 { font-family: 'Nunito', sans-serif; font-size: 1.22rem; font-weight: 800; margin: 1.1em 0 0.2em; }
+    .notes-editor .ProseMirror h3 { font-family: 'Nunito', sans-serif; font-size: 1rem; font-weight: 800; color: var(--green-dark); margin: 0.9em 0 0.15em; }
+    .notes-editor .ProseMirror ul { list-style-type: disc; padding-left: 1.4em; margin: 0.2em 0; }
+    .notes-editor .ProseMirror ul ul { list-style-type: circle; }
+    .notes-editor .ProseMirror ul ul ul { list-style-type: square; }
+    .notes-editor .ProseMirror ol { list-style-type: decimal; padding-left: 1.6em; margin: 0.2em 0; }
+    .notes-editor .ProseMirror ol ol { list-style-type: lower-alpha; }
+    .notes-editor .ProseMirror ol ol ol { list-style-type: lower-roman; }
+    .notes-editor .ProseMirror li p { margin: 0.1em 0; }
+    .notes-editor .ProseMirror blockquote { border-left: 3px solid var(--line); margin: 0.4em 0; padding-left: 14px; color: var(--charcoal-light); }
+    .notes-editor .ProseMirror mark { background: #fff3a3; color: inherit; padding: 0 1px; border-radius: 2px; }
+    [data-theme="dark"] .notes-editor .ProseMirror mark { background: rgba(245,230,66,0.35); }
+    .notes-editor .ProseMirror hr { border: none; text-align: center; margin: 1.2em 0; height: 1em; }
+    .notes-editor .ProseMirror hr::before { content: '✦ ✦ ✦'; color: var(--green); letter-spacing: 0.4em; font-size: 0.85rem; }
+    .notes-editor .ProseMirror hr.ProseMirror-selectednode::before { color: var(--green-dark); }
+    .notes-editor .ProseMirror p.is-editor-empty:first-child::before {
+      content: attr(data-placeholder); float: left; height: 0; pointer-events: none;
+      color: var(--charcoal-light); font-style: italic; opacity: 0.7;
+    }
+    .notes-editor .ProseMirror ::selection { background: rgba(125,194,67,0.28); }
+    /* Scripture block */
+    .notes-scripture {
+      margin: 0.6em 0; padding: 10px 14px 12px 16px;
+      background: var(--cream); border-left: 3px solid var(--green); border-radius: 0 10px 10px 0;
+      cursor: grab; user-select: none;
+    }
+    .notes-scripture.ProseMirror-selectednode { outline: 2px solid var(--green); outline-offset: 1px; }
+    .notes-scripture-ref { display: flex; align-items: center; gap: 8px; font-family: 'Nunito', sans-serif; }
+    .notes-scripture-go {
+      background: none; border: none; padding: 0; cursor: pointer;
+      font: 800 0.74rem 'Nunito', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--green-dark);
+    }
+    .notes-scripture-go:hover { text-decoration: underline; }
+    .notes-scripture-tr { font-size: 0.68rem; font-weight: 700; color: var(--charcoal-light); flex: 1; }
+    .notes-scripture-rm {
+      background: none; border: none; cursor: pointer; color: var(--charcoal-light);
+      font-size: 0.85rem; line-height: 1; padding: 2px 4px; border-radius: 4px; opacity: 0.6;
+    }
+    .notes-scripture-rm:hover, .notes-scripture-rm:focus-visible { opacity: 1; color: var(--charcoal); background: var(--line); }
+    .notes-scripture-text { font-style: italic; font-size: 1.05rem; line-height: 1.6; margin-top: 3px; }
+    .notes-scripture-text sup { font: 700 0.6rem 'Nunito', sans-serif; font-style: normal; color: var(--green-dark); margin-right: 2px; }
+    .notes-scripture.notes-search-hit { box-shadow: 0 0 0 2px #f5e642; }
+    /* Toolbar additions */
+    #notes-fmt-toolbar .notes-fmt-btn { font-size: 0.78rem; min-width: 30px; height: 28px; border-radius: 6px; }
+    #notes-fmt-toolbar .notes-fmt-btn.active { border-color: var(--green); color: var(--green-dark); background: var(--highlight); }
+    .notes-fmt-mark span { background: #fff3a3; color: #3a3a3a; padding: 0 3px; border-radius: 2px; }
+    @media (max-width: 560px) { .notes-fmt-wide { display: none; } }
     .notes-empty {
       padding: 32px 16px; text-align: center;
       font-size: 0.85rem; color: var(--charcoal-light); line-height: 1.6;
@@ -8345,55 +8397,31 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
       <div class="notes-search-box" id="notes-search-box">
         <input type="text"
                id="notes-search-input"
-               placeholder="Search verse or notes…"
+               placeholder="Search these notes…"
                oninput="notesFilterEntries(this.value)">
         <span class="notes-search-clear" onclick="notesFilterEntries('')">✕</span>
         <span class="notes-search-status" id="notes-search-status"></span>
       </div>
-      <!-- GLOBAL FORMATTING TOOLBAR -->
-      <div class="notes-fmt-toolbar" id="notes-fmt-toolbar">
-        <button class="notes-fmt-btn" id="nfmt-b" onclick="notesGlobalFmt('bold')" title="Bold">B</button>
-        <button class="notes-fmt-btn" id="nfmt-i" onclick="notesGlobalFmt('italic')" title="Italic">I</button>
-        <button class="notes-fmt-btn" id="nfmt-u" onclick="notesGlobalFmt('underline')" title="Underline">U</button>
+      <!-- FORMATTING TOOLBAR (Tiptap commands, see NOTES_CMDS) -->
+      <div class="notes-fmt-toolbar" id="notes-fmt-toolbar" role="toolbar" aria-label="Formatting">
+        <button class="notes-fmt-btn" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+        <button class="notes-fmt-btn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+        <button class="notes-fmt-btn" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+        <button class="notes-fmt-btn notes-fmt-mark" data-cmd="highlight" title="Marker" aria-label="Marker"><span>ab</span></button>
         <div class="notes-fmt-sep"></div>
-        <select class="notes-fmt-select" id="nfmt-font" onchange="notesGlobalFmtFont(this.value)" title="Font family">
-          <option value="">Default</option>
-          <option value="Cormorant Garamond">Cormorant</option>
-          <option value="Lora">Lora</option>
-          <option value="Literata">Literata</option>
-          <option value="Merriweather">Merriweather</option>
-          <option value="Noto Serif">Noto Serif</option>
-          <option value="Georgia">Georgia</option>
-          <option value="Inter">Inter</option>
-          <option value="Atkinson Hyperlegible">Atkinson</option>
-          <option value="OpenDyslexic">OpenDyslexic</option>
-        </select>
-        <select class="notes-fmt-select" id="nfmt-size" onchange="notesGlobalFmtSize(this.value)" title="Font size">
-          <option value="">Size</option>
-          <option value="1">Small</option>
-          <option value="3">Normal</option>
-          <option value="5">Large</option>
-          <option value="6">Larger</option>
-          <option value="7">Largest</option>
-        </select>
-        <div class="notes-fmt-sep"></div>
-        <button class="notes-fmt-btn" id="nfmt-ul" onclick="notesGlobalFmt('insertUnorderedList')" title="Bullet list">≡</button>
-        <button class="notes-fmt-btn" id="nfmt-ol" onclick="notesGlobalFmt('insertOrderedList')" title="Numbered list">1.</button>
-        <div class="notes-fmt-sep"></div>
-        <button class="notes-fmt-btn" onclick="notesGlobalIndent(1)" title="Indent">→</button>
-        <button class="notes-fmt-btn" onclick="notesGlobalIndent(-1)" title="Outdent">←</button>
-        <div class="notes-fmt-sep"></div>
-        <input type="color" class="notes-fmt-color" id="nfmt-color" oninput="notesGlobalFmtColor(this.value)" title="Text colour" value="#000000">
+        <button class="notes-fmt-btn" data-cmd="h2" title="Heading" aria-label="Heading">H2</button>
+        <button class="notes-fmt-btn" data-cmd="h3" title="Subheading" aria-label="Subheading">H3</button>
+        <button class="notes-fmt-btn" data-cmd="bulletList" title="Bullet list (Tab to indent)" aria-label="Bullet list">•≡</button>
+        <button class="notes-fmt-btn" data-cmd="orderedList" title="Numbered list (Tab to indent)" aria-label="Numbered list">1.</button>
+        <button class="notes-fmt-btn" data-cmd="blockquote" title="Quote" aria-label="Quote">❝</button>
+        <button class="notes-fmt-btn notes-fmt-wide" data-cmd="divider" title="Divider" aria-label="Divider">―</button>
+        <div class="notes-fmt-sep notes-fmt-wide"></div>
+        <button class="notes-fmt-btn notes-fmt-wide" data-cmd="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+        <button class="notes-fmt-btn notes-fmt-wide" data-cmd="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
       </div>
     </div>
-    <!-- INTRO EDITOR — always visible, persistent (not re-rendered) -->
-    <div class="notes-intro-wrap" id="notes-intro-wrap">
-      <div class="notes-intro-area" id="notes-intro-area" contenteditable="true"
-           data-placeholder="Introduction, context, or general notes…"
-           onfocus="notesActiveFocusedElement=this"
-           oninput="notesIntroInput()"></div>
-    </div>
-    <div class="notes-list" id="notes-list"></div>
+    <!-- NOTES DOCUMENT — Tiptap mounts here on first open -->
+    <div class="notes-editor" id="notes-editor"></div>
     <div class="notes-export-bar">
       <span class="notes-export-label">Export</span>
       <button class="notes-export-btn" onclick="notesExportTxt()">TXT</button>
@@ -8475,240 +8503,79 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
   <script>
   // ── NOTES ─────────────────────────────────────────────────────────────────
 
-  const NOTES_KEY = 'coc_notes_sessions';
+  // ── NOTES (Tiptap editor) ───────────────────────────────────────────────
+  // One document per session, stored as Tiptap JSON in session.doc (v: 2). The editor bundle
+  // (built by .github/scripts/tiptap/build.sh) loads the first time Notes opens.
+  // Sessions from the old card layout (intro + entries[]) are converted on first open; the
+  // originals are kept in session.legacy so nothing is lost.
+  const NOTES_KEY  = 'coc_notes_sessions';
+  const TIPTAP_SRC = '/tiptap-3.35.3.min.js';
   let notesSession  = null;
   let notesSaveTimer = null;
-  let currentFocusedEntryIdx = null;
-  let notesSearchQuery = '';
-  let notesSearchFilteredIndices = [];
   let notesSidebarVisible = false;
-  let notesActiveFocusedElement = null; // Global formatting: track active contenteditable
+  let notesEditor = null;            // editor for notesSession, created on first open
+  let notesEditorSessionId = null;
+  let notesEditorPromise = null;
+  let tiptapPromise = null;
+  let notesSearchQuery = '';
+  let notesSearchCount = 0;
+
+  function notesAll() {
+    try { return JSON.parse(lsGet(NOTES_KEY) || '[]'); } catch (e) { return []; }
+  }
 
   function notesInit() {
-    try {
-      const all = JSON.parse(lsGet(NOTES_KEY) || '[]');
-      const open = all.find(s => !s.closed);
-      notesSession = open || notesNewObj();
-      if (!open) { all.unshift(notesSession); lsSet(NOTES_KEY, JSON.stringify(all)); }
-    } catch(e) { notesSession = notesNewObj(); }
+    const all = notesAll();
+    const open = all.find(s => !s.closed);
+    notesSession = open || notesNewObj();
+    notesMigrate(notesSession);
+    if (!open) { all.unshift(notesSession); lsSet(NOTES_KEY, JSON.stringify(all)); }
   }
 
   function notesNewObj() {
-    return { id: 'n' + Date.now(), title: '', date: todayDate(),
-             translation: currentTranslation, entries: [], intro: '', closed: false };
+    return { id: 'n' + Date.now(), title: '', date: todayDate(), translation: currentTranslation,
+             closed: false, v: 2, doc: { type: 'doc', content: [{ type: 'paragraph' }] } };
   }
 
-  function toggleNotesPanel() {
-    document.getElementById('notes-panel').classList.contains('visible')
-      ? closeNotesPanel() : openNotesPanel();
+  // ── Scripture blocks ──
+  function notesParseRef(ref) {
+    const m = String(ref || '').match(/^(.*\S)\s+(\d+):(\d+)/);
+    return m ? { book: m[1], chapter: +m[2], verse: +m[3] } : null;
   }
 
-  function openNotesPanel() {
-    closeStrongsPanel();
-    const panel = document.getElementById('notes-panel');
-    panel.style.width = '';
-    document.querySelector('.page-wrap').style.marginRight = '';
-    panel.classList.add('visible');
-    document.body.classList.add('notes-open');
-    document.getElementById('btn-notes').classList.add('active');
-    notesFilterEntries('');
-    renderNotesPanel();
+  // Attributes of a scripture block for verses of the current chapter
+  function notesScriptureAttrs(verseNums) {
+    const nums = verseNums.slice().sort((a, b) => a - b);
+    const verses = nums.map(n => ({ n, t: getVerseText(n) || '' }));
+    const ref = formatGroupRef(nums.map(n => ({ ref: `${currentBook.name} ${currentChapter}:${n}` })));
+    return { ref, book: currentBook.name, chapter: currentChapter,
+             tr: TRANSLATION_ABBR[currentTranslation] || String(currentTranslation).toUpperCase(), verses };
   }
 
-  // Notes panel resize
-  let notesResizing = false;
-  const NOTES_WIDTH_KEY = 'coc_notes_panel_width';
-  const MIN_NOTES_WIDTH = 250;
-  const MAX_NOTES_WIDTH = 800;
+  function notesAttr(s) { return notesEsc(s == null ? '' : String(s)); }
 
-  function initNotesResize() {
-    const handle = document.getElementById('notes-resize-handle');
-    if (!handle) return;
-
-    // Load saved width
-    const savedWidth = lsGet(NOTES_WIDTH_KEY);
-    if (savedWidth) {
-      setNotesPanelWidth(parseInt(savedWidth));
-    }
-
-    handle.addEventListener('mousedown', startNotesResize);
+  // HTML form of a scripture block, used only to convert old sessions (parsed by the editor)
+  function notesScriptureHtml(a) {
+    return `<div data-scripture="" data-ref="${notesAttr(a.ref)}" data-tr="${notesAttr(a.tr)}" data-book="${notesAttr(a.book)}"` +
+      ` data-chapter="${notesAttr(a.chapter)}" data-verses="${notesAttr(JSON.stringify(a.verses || []))}"></div>`;
   }
 
-  function startNotesResize(e) {
-    e.preventDefault();
-    notesResizing = true;
-    document.body.style.userSelect = 'none';
-    document.body.style.cursor = 'col-resize';
-
-    document.addEventListener('mousemove', doNotesResize);
-    document.addEventListener('mouseup', stopNotesResize);
-  }
-
-  function doNotesResize(e) {
-    if (!notesResizing) return;
-
-    const panel = document.getElementById('notes-panel');
-    const newWidth = window.innerWidth - e.clientX;
-
-    if (newWidth >= MIN_NOTES_WIDTH && newWidth <= MAX_NOTES_WIDTH) {
-      setNotesPanelWidth(newWidth);
-    }
-  }
-
-  function setNotesPanelWidth(width) {
-    // no-op — notes panel is full-screen; remove any stale saved width
-    lsRemove(NOTES_WIDTH_KEY);
-  }
-
-  function stopNotesResize() {
-    notesResizing = false;
-    document.body.style.userSelect = '';
-    document.body.style.cursor = '';
-
-    document.removeEventListener('mousemove', doNotesResize);
-    document.removeEventListener('mouseup', stopNotesResize);
-  }
-
-  function closeNotesPanel() {
-    document.getElementById('notes-panel').classList.remove('visible');
-    document.body.classList.remove('notes-open');
-    document.getElementById('btn-notes').classList.remove('active');
-    closeNotesSidebar();
-  }
-
-  // ── GLOBAL FORMATTING (applies to currently focused element) ─────────────────
-  function notesGlobalFmt(cmd) {
-    if (!notesActiveFocusedElement) return;
-    notesActiveFocusedElement.focus();
-    document.execCommand(cmd);
-    notesActiveElementSyncToolbar();
-    if (notesActiveFocusedElement.id === 'notes-intro-area') notesIntroInput();
-    else if (notesActiveFocusedElement.id.startsWith('earea-')) {
-      const idx = parseInt(notesActiveFocusedElement.id.match(/\d+/)[0]);
-      notesEntryInput(idx);
-    }
-  }
-
-  function notesGlobalFmtFont(fontName) {
-    if (!notesActiveFocusedElement || !fontName) return;
-    notesActiveFocusedElement.focus();
-    document.execCommand('fontName', false, fontName);
-    if (notesActiveFocusedElement.id === 'notes-intro-area') notesIntroInput();
-    else if (notesActiveFocusedElement.id.startsWith('earea-')) {
-      const idx = parseInt(notesActiveFocusedElement.id.match(/\d+/)[0]);
-      notesEntryInput(idx);
-    }
-    document.getElementById('nfmt-font').value = ''; // Reset dropdown
-  }
-
-  function notesGlobalFmtSize(size) {
-    if (!notesActiveFocusedElement || !size) return;
-    notesActiveFocusedElement.focus();
-    document.execCommand('fontSize', false, size);
-    if (notesActiveFocusedElement.id === 'notes-intro-area') notesIntroInput();
-    else if (notesActiveFocusedElement.id.startsWith('earea-')) {
-      const idx = parseInt(notesActiveFocusedElement.id.match(/\d+/)[0]);
-      notesEntryInput(idx);
-    }
-    document.getElementById('nfmt-size').value = ''; // Reset dropdown
-  }
-
-  function notesGlobalIndent(dir) {
-    if (!notesActiveFocusedElement) return;
-    notesActiveFocusedElement.focus();
-    document.execCommand(dir > 0 ? 'indent' : 'outdent');
-    notesActiveElementSyncToolbar();
-    if (notesActiveFocusedElement.id === 'notes-intro-area') notesIntroInput();
-    else if (notesActiveFocusedElement.id.startsWith('earea-')) {
-      const idx = parseInt(notesActiveFocusedElement.id.match(/\d+/)[0]);
-      notesEntryInput(idx);
-    }
-  }
-
-  function notesActiveElementSyncToolbar() {
-    if (!notesActiveFocusedElement) return;
-    const ulBtn = document.getElementById('nfmt-ul');
-    const olBtn = document.getElementById('nfmt-ol');
-    if (ulBtn) ulBtn.classList.toggle('active', document.queryCommandState('insertUnorderedList'));
-    if (olBtn) olBtn.classList.toggle('active', document.queryCommandState('insertOrderedList'));
-  }
-
-  function renderNotesPanel() {
-    document.getElementById('notes-title').value = notesSession.title;
-    document.getElementById('notes-date').textContent = notesSession.date;
-    // Sync intro area without rebuilding (preserves cursor/focus)
-    const introArea = document.getElementById('notes-intro-area');
-    const savedIntro = notesSession.intro || '';
-    if (introArea && introArea.innerHTML !== savedIntro) introArea.innerHTML = savedIntro;
-    const list = document.getElementById('notes-list');
-    if (!notesSession.entries.length) {
-      list.innerHTML = '<div class="notes-empty">Select verse numbers then tap <strong>Notes</strong> to add them here.</div>';
-      return;
-    }
-
-    // Use filtered indices if search is active, else all indices
-    const indicesToRender = notesSearchQuery ? notesSearchFilteredIndices :
-                            notesSession.entries.map((_, i) => i);
-
-    if (!indicesToRender.length && notesSession.entries.length > 0) {
-      list.innerHTML = `<div class="notes-empty">No matches for "${notesEsc(notesSearchQuery)}"</div>`;
-      return;
-    }
-
-    list.innerHTML = '';
-    indicesToRender.forEach(idx => {
-      const entry = notesSession.entries[idx];
-      const el = document.createElement('div');
-      el.className = 'notes-entry';
-      if (entry.verses) {
-        const refLabel = formatGroupRef(entry.verses);
-        const quotesHtml = entry.verses.map(v =>
-          `<div class="notes-entry-quote"><span class="notes-entry-verse-num">${notesEsc(v.ref.match(/:(\d+)$/)[1])}</span> ${notesEsc(v.text)}</div>`
-        ).join('');
-        el.innerHTML = `
-          <div class="notes-entry-head">
-            <span class="notes-entry-ref">${notesEsc(refLabel)}</span>
-            <button class="notes-entry-remove" onclick="notesRemoveEntry(${idx})" title="Remove">✕</button>
-          </div>
-          ${quotesHtml}
-          <div class="notes-entry-area" id="earea-${idx}" contenteditable="true"
-            data-placeholder="Your notes…"
-            onfocus="notesActiveFocusedElement=this"
-            oninput="notesEntryInput(${idx})"></div>`;
-      } else {
-        el.innerHTML = `
-          <div class="notes-entry-head">
-            <span class="notes-entry-ref">${notesEsc(entry.ref)}</span>
-            <button class="notes-entry-remove" onclick="notesRemoveEntry(${idx})" title="Remove">✕</button>
-          </div>
-          <div class="notes-entry-quote">${notesEsc(entry.text)}</div>
-          <div class="notes-entry-area" id="earea-${idx}" contenteditable="true"
-            data-placeholder="Your notes…"
-            onfocus="notesActiveFocusedElement=this"
-            oninput="notesEntryInput(${idx})"></div>`;
-      }
-      // Set notes HTML after building (avoids escaping issues)
-      el.querySelector('.notes-entry-area').innerHTML = notesToHtml(entry.notes);
-
-      // Highlight search matches if search is active
-      if (notesSearchQuery) {
-        const notesArea = el.querySelector('.notes-entry-area');
-        if (notesArea) {
-          const html = notesArea.innerHTML;
-          const highlightedHtml = highlightSearchMatches(html, notesSearchQuery);
-          notesArea.innerHTML = highlightedHtml;
-        }
-      }
-
-      list.appendChild(el);
+  function notesMigrate(s) {
+    if (!s || s.v === 2) return;
+    const tr = TRANSLATION_ABBR[s.translation] || String(s.translation || '').toUpperCase();
+    let html = s.intro || '';
+    (s.entries || []).forEach(e => {
+      const list = e.verses ? e.verses : [{ ref: e.ref, text: e.text }];
+      const first = notesParseRef(list[0] && list[0].ref) || {};
+      const verses = list.map(v => ({ n: (notesParseRef(v.ref) || {}).verse || '', t: v.text || '' }));
+      html += notesScriptureHtml({ ref: e.verses ? formatGroupRef(e.verses) : e.ref, tr, book: first.book || '',
+                                   chapter: first.chapter || '', verses });
+      html += notesToHtml(e.notes) ? (/^\s*</.test(notesToHtml(e.notes)) ? notesToHtml(e.notes) : `<p>${notesToHtml(e.notes)}</p>`) : '<p></p>';
     });
-  }
-
-  function notesEntryInput(idx) {
-    const area = document.getElementById('earea-' + idx);
-    if (area) notesSession.entries[idx].notes = area.innerHTML;
-    clearTimeout(notesSaveTimer);
-    notesSaveTimer = setTimeout(notesSave, 600);
+    s.legacy = { intro: s.intro || '', entries: s.entries || [] };
+    delete s.intro; delete s.entries;
+    s.migrateHtml = html || '<p></p>';
+    s.v = 2;
   }
 
   function notesToHtml(notes) {
@@ -8717,99 +8584,295 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
     return notes.split('\n').map(l => notesEsc(l)).join('<br>');
   }
 
-  function notesEntryToText(notes) {
-    if (!notes) return '';
-    if (!/<[a-z][\s\S]*>/i.test(notes)) return notes;
-    const div = document.createElement('div');
-    div.innerHTML = notes;
-    function walk(node, depth) {
-      let t = '';
-      node.childNodes.forEach(c => {
-        if (c.nodeType === 3) { t += c.textContent; }
-        else if (c.tagName === 'LI') { t += '  '.repeat(depth) + '• ' + walk(c, depth).trim() + '\n'; }
-        else if (c.tagName === 'UL' || c.tagName === 'OL') { t += walk(c, depth + 1); }
-        else if (/^(P|DIV|BR)$/.test(c.tagName)) { t += walk(c, depth) + '\n'; }
-        else { t += walk(c, depth); }
-      });
-      return t;
+  // Scripture blocks in a session, whether or not it has been opened in the editor yet
+  function notesSessionScriptures(s) {
+    if (s.doc) {
+      const found = [];
+      const walk = n => { if (n.type === 'scripture') found.push(n.attrs || {}); (n.content || []).forEach(walk); };
+      walk(s.doc);
+      return found;
     }
-    return walk(div, 0).trim();
-  }
-
-  function notesRemoveEntry(idx) {
-    notesSession.entries.splice(idx, 1);
-    notesSave(); renderNotesPanel();
-  }
-
-  function notesFilterEntries(query) {
-    notesSearchQuery = query.toLowerCase().trim();
-
-    // Recalculate filtered indices
-    notesSearchFilteredIndices = [];
-    if (!notesSearchQuery) {
-      // No filter — show all entries
-      notesSearchFilteredIndices = notesSession.entries.map((_, i) => i);
-    } else {
-      notesSession.entries.forEach((entry, idx) => {
-        const refMatch = (entry.ref || '').toLowerCase().includes(notesSearchQuery);
-        const textMatch = (entry.text || '').toLowerCase().includes(notesSearchQuery);
-        const notesMatch = (entry.notes || '').toLowerCase().includes(notesSearchQuery);
-        const versesMatch = entry.verses && entry.verses.some(v =>
-          v.ref.toLowerCase().includes(notesSearchQuery) ||
-          v.text.toLowerCase().includes(notesSearchQuery)
-        );
-
-        if (refMatch || textMatch || notesMatch || versesMatch) {
-          notesSearchFilteredIndices.push(idx);
-        }
+    if (s.migrateHtml) {
+      const div = document.createElement('div');
+      div.innerHTML = s.migrateHtml;
+      return [...div.querySelectorAll('[data-scripture]')].map(el => {
+        let verses = []; try { verses = JSON.parse(el.getAttribute('data-verses') || '[]'); } catch (e) {}
+        return { ref: el.getAttribute('data-ref'), book: el.getAttribute('data-book'), verses };
       });
     }
+    return (s.entries || []).map(e => ({ ref: e.ref || formatGroupRef(e.verses || []),
+      book: (notesParseRef(e.ref || (e.verses && e.verses[0] && e.verses[0].ref)) || {}).book, verses: e.verses || [e] }));
+  }
 
-    // Update status
-    const status = document.getElementById('notes-search-status');
-    if (notesSearchQuery) {
-      status.textContent = `${notesSearchFilteredIndices.length} of ${notesSession.entries.length}`;
-    } else {
-      status.textContent = '';
-      document.getElementById('notes-search-input').value = '';
+  // ── Editor ──
+  function loadTiptap() {
+    if (window.Tiptap) return Promise.resolve(window.Tiptap);
+    if (!tiptapPromise) {
+      tiptapPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = TIPTAP_SRC;
+        s.onload = () => window.Tiptap ? resolve(window.Tiptap) : reject(new Error('Tiptap missing'));
+        s.onerror = () => { tiptapPromise = null; s.remove(); reject(new Error('Tiptap failed to load')); };
+        document.head.appendChild(s);
+      });
     }
+    return tiptapPromise;
+  }
 
-    // Re-render filtered entries
+  function notesScriptureNode(T) {
+    const dataAttr = (name, parse) => ({
+      default: name === 'verses' ? [] : '',
+      parseHTML: el => parse(el.getAttribute('data-' + name)),
+      renderHTML: attrs => ({ ['data-' + name]: name === 'verses' ? JSON.stringify(attrs.verses || []) : attrs[name] }),
+    });
+    const str = v => v || '';
+    return T.Node.create({
+      name: 'scripture', group: 'block', atom: true, draggable: true, selectable: true,
+      addAttributes() {
+        return {
+          ref: dataAttr('ref', str), tr: dataAttr('tr', str), book: dataAttr('book', str),
+          chapter: dataAttr('chapter', v => (v ? +v || '' : '')),
+          verses: dataAttr('verses', v => { try { return JSON.parse(v || '[]'); } catch (e) { return []; } }),
+        };
+      },
+      parseHTML() { return [{ tag: 'div[data-scripture]' }]; },
+      // Used by getHTML() (PDF export, copy): a readable block carrying its data attributes
+      renderHTML({ node, HTMLAttributes }) {
+        const multi = node.attrs.verses.length > 1;
+        return ['div', T.mergeAttributes(HTMLAttributes, { 'data-scripture': '', class: 'notes-scripture' }),
+          ['div', { class: 'notes-scripture-ref' }, node.attrs.ref + (node.attrs.tr ? '  ·  ' + node.attrs.tr : '')],
+          ['div', { class: 'notes-scripture-text' },
+            node.attrs.verses.map(v => (multi ? v.n + ' ' : '') + v.t).join('  ')]];
+      },
+      addNodeView() {
+        return ({ node, getPos, editor }) => {
+          const dom = document.createElement('div');
+          dom.className = 'notes-scripture';
+          dom.contentEditable = 'false';
+          const head = document.createElement('div');
+          head.className = 'notes-scripture-ref';
+          const ref = document.createElement('button');
+          ref.type = 'button';
+          ref.className = 'notes-scripture-go';
+          ref.textContent = node.attrs.ref;
+          ref.title = 'Open ' + node.attrs.ref + ' in the reader';
+          ref.addEventListener('click', e => { e.preventDefault(); notesGoToScripture(node.attrs); });
+          const tr = document.createElement('span');
+          tr.className = 'notes-scripture-tr';
+          tr.textContent = node.attrs.tr || '';
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'notes-scripture-rm';
+          rm.textContent = '✕';
+          rm.title = 'Remove this passage';
+          rm.setAttribute('aria-label', 'Remove ' + node.attrs.ref);
+          rm.addEventListener('click', e => {
+            e.preventDefault();
+            const pos = getPos();
+            if (typeof pos === 'number') editor.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
+          });
+          head.append(ref, tr, rm);
+          const body = document.createElement('div');
+          body.className = 'notes-scripture-text';
+          const multi = node.attrs.verses.length > 1;
+          node.attrs.verses.forEach((v, i) => {
+            if (i) body.append(' ');
+            if (multi || v.n) {
+              const sup = document.createElement('sup');
+              sup.textContent = v.n;
+              body.append(sup);
+            }
+            body.append(v.t);
+          });
+          dom.append(head, body);
+          return { dom };
+        };
+      },
+    });
+  }
+
+  // Search: highlight matches in place (text, and whole scripture blocks whose verses match)
+  function notesSearchExtension(T) {
+    const key = new T.PluginKey('notesSearch');
+    return T.Extension.create({
+      name: 'notesSearch',
+      addProseMirrorPlugins() {
+        return [new T.Plugin({ key, props: { decorations(state) {
+          const q = notesSearchQuery;
+          if (!q) { notesSearchCount = 0; return T.DecorationSet.empty; }
+          const decos = []; let count = 0;
+          state.doc.descendants((node, pos) => {
+            if (node.type.name === 'scripture') {
+              const hay = (node.attrs.ref + ' ' + node.attrs.verses.map(v => v.t).join(' ')).toLowerCase();
+              if (hay.includes(q)) { decos.push(T.Decoration.node(pos, pos + node.nodeSize, { class: 'notes-search-hit' })); count++; }
+              return false;
+            }
+            if (node.isText) {
+              const t = node.text.toLowerCase();
+              for (let i = t.indexOf(q); i !== -1; i = t.indexOf(q, i + q.length)) {
+                decos.push(T.Decoration.inline(pos + i, pos + i + q.length, { class: 'notes-search-highlight' }));
+                count++;
+              }
+            }
+          });
+          notesSearchCount = count;
+          return T.DecorationSet.create(state.doc, decos);
+        } } })];
+      },
+    });
+  }
+
+  function notesEnsureEditor() {
+    if (notesEditor && notesEditorSessionId === notesSession.id) return Promise.resolve(notesEditor);
+    if (notesEditorPromise) return notesEditorPromise;
+    const host = document.getElementById('notes-editor');
+    notesEditorPromise = loadTiptap().then(T => {
+      if (notesEditor) { notesFlushSave(); notesEditor.destroy(); notesEditor = null; }
+      host.innerHTML = '';
+      const session = notesSession;
+      notesEditor = new T.Editor({
+        element: host,
+        extensions: [
+          T.StarterKit.configure({ heading: { levels: [2, 3] }, code: false, codeBlock: false, link: false }),
+          T.Highlight,
+          T.Placeholder.configure({ placeholder: 'Write your notes… To quote scripture, select verses in the reader and tap Notes.' }),
+          notesScriptureNode(T),
+          notesSearchExtension(T),
+        ],
+        content: session.doc || session.migrateHtml || '',
+        onUpdate: () => notesScheduleSave(),
+        onTransaction: () => notesSyncToolbar(),
+      });
+      notesEditorSessionId = session.id;
+      if (!session.doc) { // converted old session: store the editor's document from now on
+        session.doc = notesEditor.getJSON();
+        delete session.migrateHtml;
+        notesSave();
+      }
+      notesSyncToolbar();
+      return notesEditor;
+    }).catch(err => {
+      console.error('[notes] editor failed to load', err);
+      host.innerHTML = '<div class="notes-empty">The notes editor could not load. Check your connection and open Notes again.</div>';
+      return null;
+    }).finally(() => { notesEditorPromise = null; });
+    return notesEditorPromise;
+  }
+
+  function notesScheduleSave() {
+    clearTimeout(notesSaveTimer);
+    notesSaveTimer = setTimeout(notesFlushSave, 600);
+  }
+
+  // Copy the editor's document into the session and store it now
+  function notesFlushSave() {
+    clearTimeout(notesSaveTimer);
+    notesSaveTimer = null;
+    if (notesEditor && notesEditorSessionId === notesSession.id) notesSession.doc = notesEditor.getJSON();
+    notesSave();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') notesFlushSave(); });
+  window.addEventListener('pagehide', () => notesFlushSave());
+
+  // ── Toolbar ──
+  const NOTES_CMDS = {
+    bold:        { run: c => c.toggleBold(),               active: e => e.isActive('bold') },
+    italic:      { run: c => c.toggleItalic(),             active: e => e.isActive('italic') },
+    underline:   { run: c => c.toggleUnderline(),          active: e => e.isActive('underline') },
+    highlight:   { run: c => c.toggleHighlight(),          active: e => e.isActive('highlight') },
+    h2:          { run: c => c.toggleHeading({ level: 2 }), active: e => e.isActive('heading', { level: 2 }) },
+    h3:          { run: c => c.toggleHeading({ level: 3 }), active: e => e.isActive('heading', { level: 3 }) },
+    bulletList:  { run: c => c.toggleBulletList(),         active: e => e.isActive('bulletList') },
+    orderedList: { run: c => c.toggleOrderedList(),        active: e => e.isActive('orderedList') },
+    blockquote:  { run: c => c.toggleBlockquote(),         active: e => e.isActive('blockquote') },
+    divider:     { run: c => c.setHorizontalRule() },
+    undo:        { run: c => c.undo() },
+    redo:        { run: c => c.redo() },
+  };
+
+  document.querySelectorAll('#notes-fmt-toolbar [data-cmd]').forEach(btn => {
+    // mousedown + preventDefault keeps the editor's selection while the button is pressed
+    btn.addEventListener('mousedown', e => e.preventDefault());
+    btn.addEventListener('click', () => {
+      const cmd = NOTES_CMDS[btn.dataset.cmd];
+      if (cmd && notesEditor) cmd.run(notesEditor.chain().focus()).run();
+    });
+  });
+
+  function notesSyncToolbar() {
+    if (!notesEditor) return;
+    document.querySelectorAll('#notes-fmt-toolbar [data-cmd]').forEach(btn => {
+      const cmd = NOTES_CMDS[btn.dataset.cmd];
+      const on = !!(cmd && cmd.active && cmd.active(notesEditor));
+      btn.classList.toggle('active', on);
+      if (cmd && cmd.active) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  // ── Panel ──
+  function toggleNotesPanel() {
+    document.getElementById('notes-panel').classList.contains('visible')
+      ? closeNotesPanel() : openNotesPanel();
+  }
+
+  function openNotesPanel() {
+    closeStrongsPanel();
+    const panel = document.getElementById('notes-panel');
+    panel.classList.add('visible');
+    document.body.classList.add('notes-open');
+    document.getElementById('btn-notes').classList.add('active');
     renderNotesPanel();
   }
 
-  function highlightSearchMatches(html, query) {
-    if (!query) return html;
-
-    // Create a temporary div to safely parse HTML
-    const temp = document.createElement('div');
-    temp.innerHTML = html;
-
-    // Walk text nodes and highlight matches
-    function walk(node) {
-      if (node.nodeType === 3) { // Text node
-        const text = node.textContent;
-        const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-        if (regex.test(text)) {
-          const span = document.createElement('span');
-          span.innerHTML = text.replace(regex, '<span class="notes-search-highlight">$1</span>');
-          node.parentNode.replaceChild(span, node);
-        }
-      } else if (node.nodeType === 1) { // Element node
-        Array.from(node.childNodes).forEach(walk);
-      }
-    }
-
-    walk(temp);
-    return temp.innerHTML;
+  function closeNotesPanel() {
+    notesFlushSave();
+    document.getElementById('notes-panel').classList.remove('visible');
+    document.body.classList.remove('notes-open');
+    document.getElementById('btn-notes').classList.remove('active');
+    closeNotesSidebar();
   }
 
+  function renderNotesPanel() {
+    document.getElementById('notes-title').value = notesSession.title || '';
+    document.getElementById('notes-date').textContent = notesSession.date;
+    return notesEnsureEditor().then(() => notesFilterEntries(notesSearchQuery));
+  }
+
+  // Close Notes and show a quoted passage in the reader
+  function notesGoToScripture(a) {
+    const book = BOOKS.find(b => b.name === a.book);
+    if (!book || !a.chapter) return;
+    closeNotesPanel();
+    currentBook = book;
+    currentChapter = +a.chapter;
+    if (book.testament !== currentTestament) setTestamentSilent(book.testament);
+    highlightVerse = (a.verses && a.verses[0] && +a.verses[0].n) || null;
+    syncDropdowns();
+    renderPassage();
+  }
+
+  // ── Search ──
+  function notesFilterEntries(query) {
+    notesSearchQuery = String(query || '').toLowerCase().trim();
+    const input = document.getElementById('notes-search-input');
+    if (!notesSearchQuery && input) input.value = '';
+    if (notesEditor) notesEditor.view.dispatch(notesEditor.state.tr.setMeta('notesSearch', notesSearchQuery));
+    const status = document.getElementById('notes-search-status');
+    status.textContent = notesSearchQuery ? `${notesSearchCount} match${notesSearchCount === 1 ? '' : 'es'}` : '';
+    if (notesSearchQuery && notesSearchCount) {
+      const first = document.querySelector('#notes-editor .notes-search-highlight, #notes-editor .notes-search-hit');
+      if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }
+
+  // ── Sessions sidebar ──
   function toggleNotesSidebar() {
     if (notesSidebarVisible) closeNotesSidebar();
     else openNotesSidebar();
   }
 
   function openNotesSidebar() {
+    notesFlushSave();
     document.getElementById('notes-sessions-sidebar').classList.add('visible');
     document.body.classList.add('notes-sidebar-open');
     document.getElementById('notes-sidebar-toggle').classList.add('active');
@@ -8826,128 +8889,117 @@ const LOGO_B64 = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD/wAARCAREBEQ
 
   function renderNotesSidebar() {
     const list = document.getElementById('notes-sidebar-list');
-    const allSessions = JSON.parse(lsGet(NOTES_KEY) || '[]');
-
+    const allSessions = notesAll();
     if (!allSessions.length) {
       list.innerHTML = '<div class="notes-empty">No sessions yet</div>';
       return;
     }
-
     list.innerHTML = '';
-
     allSessions.forEach(session => {
-      const isActive = session.id === notesSession.id;
       const item = document.createElement('div');
-      item.className = `notes-sidebar-item ${isActive ? 'active' : ''}`;
+      item.className = `notes-sidebar-item ${session.id === notesSession.id ? 'active' : ''}`;
       item.onclick = () => loadNotesSession(session.id);
-
-      // Calculate metadata
-      const verseCount = session.entries.length;
-      const uniqueBooks = new Set(
-        session.entries.flatMap(e => {
-          if (e.verses) return e.verses.map(v => v.ref.split(' ')[0]);
-          return [e.ref.split(' ')[0]];
-        })
-      );
-      const bookCount = uniqueBooks.size;
-      const dateStr = session.date.split(' ')[0]; // Just date, no time
-
-      const title = session.title || '(Untitled)';
-
+      const scriptures = notesSessionScriptures(session);
+      const verseCount = scriptures.reduce((n, s) => n + Math.max(1, (s.verses || []).length), 0);
+      const bookCount = new Set(scriptures.map(s => s.book || (notesParseRef(s.ref) || {}).book).filter(Boolean)).size;
       item.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
           <div style="flex: 1;">
-            <div class="notes-sidebar-item-title">${notesEsc(title)}</div>
+            <div class="notes-sidebar-item-title">${notesEsc(session.title || '(Untitled)')}</div>
             <div class="notes-sidebar-item-meta">
               <span>${verseCount} verse${verseCount !== 1 ? 's' : ''}</span>
               <span>${bookCount} book${bookCount !== 1 ? 's' : ''}</span>
-              <span>${dateStr}</span>
+              <span>${notesEsc(session.date || '')}</span>
             </div>
           </div>
-          <button class="notes-sidebar-delete-btn" onclick="deleteNotesSession('${session.id}'); event.stopPropagation();" title="Delete session">✕</button>
-        </div>
-      `;
-
+          <button class="notes-sidebar-delete-btn" data-id="${notesAttr(session.id)}" title="Delete session">✕</button>
+        </div>`;
+      item.querySelector('.notes-sidebar-delete-btn').addEventListener('click', e => {
+        e.stopPropagation(); deleteNotesSession(session.id);
+      });
       list.appendChild(item);
     });
   }
 
+  function notesSwitchTo(session) {
+    notesMigrate(session);
+    notesSession = session;
+    notesSession.closed = false;
+    notesSave();
+    notesFilterEntries('');
+    return renderNotesPanel();
+  }
+
   function loadNotesSession(sessionId) {
-    const allSessions = JSON.parse(lsGet(NOTES_KEY) || '[]');
-    const found = allSessions.find(s => s.id === sessionId);
-
-    if (found) {
-      notesSession = found;
-      notesSession.closed = false;
-      notesSave();
-
-      // Reset search when loading new session
-      notesFilterEntries('');
-
-      // Update UI
-      renderNotesPanel();
+    notesFlushSave();
+    const found = notesAll().find(s => s.id === sessionId);
+    if (!found) return;
+    notesSwitchTo(found).then(() => {
       renderNotesSidebar();
-
-      // Close sidebar on mobile
       if (window.innerWidth <= 860) closeNotesSidebar();
-
       showToast(`Loaded: ${notesSession.title || '(Untitled)'}`);
-    }
+    });
   }
 
   function deleteNotesSession(sessionId) {
     if (!confirm('Delete this session? This cannot be undone.')) return;
-
-    const allSessions = JSON.parse(lsGet(NOTES_KEY) || '[]');
+    notesFlushSave();
+    const allSessions = notesAll();
     const index = allSessions.findIndex(s => s.id === sessionId);
-
-    if (index >= 0) {
-      const deletedTitle = allSessions[index].title || '(Untitled)';
-      allSessions.splice(index, 1);
-      lsSet(NOTES_KEY, JSON.stringify(allSessions));
-
-      // If deleted session was active, load another one
-      if (notesSession.id === sessionId) {
-        if (allSessions.length > 0) {
-          notesSession = allSessions[0];
-        } else {
-          notesSession = notesNewObj();
-          allSessions.unshift(notesSession);
-          lsSet(NOTES_KEY, JSON.stringify(allSessions));
-        }
-        renderNotesPanel();
-      }
-
-      renderNotesSidebar();
-      showToast(`Deleted: ${deletedTitle}`);
-    }
+    if (index < 0) return;
+    const deletedTitle = allSessions[index].title || '(Untitled)';
+    allSessions.splice(index, 1);
+    if (!allSessions.length) allSessions.unshift(notesNewObj());
+    lsSet(NOTES_KEY, JSON.stringify(allSessions));
+    const done = () => { renderNotesSidebar(); showToast(`Deleted: ${deletedTitle}`); };
+    if (notesSession.id === sessionId) notesSwitchTo(allSessions[0]).then(done);
+    else done();
   }
 
   function notesUpdateTitle(val) {
     notesSession.title = val;
-    clearTimeout(notesSaveTimer);
-    notesSaveTimer = setTimeout(notesSave, 600);
+    notesScheduleSave();
   }
 
   function notesSave() {
     try {
-      const all = JSON.parse(lsGet(NOTES_KEY) || '[]');
+      const all = notesAll();
       const i = all.findIndex(s => s.id === notesSession.id);
       if (i >= 0) all[i] = notesSession; else all.unshift(notesSession);
-      lsSet(NOTES_KEY, JSON.stringify(all));
-    } catch(e) {}
+      if (!lsSet(NOTES_KEY, JSON.stringify(all))) showToast('Notes could not be saved: browser storage is full or blocked');
+    } catch (e) { console.error('[notes] save failed', e); }
+  }
+
+  // ── Adding scripture from the reader ──
+  function notesAddScripture(verseNums) {
+    const attrs = notesScriptureAttrs(verseNums);
+    const node = { type: 'scripture', attrs };
+    if (notesEditor && notesEditorSessionId === notesSession.id) {
+      const end = notesEditor.state.doc.content.size;
+      notesEditor.chain().insertContentAt(end, [node, { type: 'paragraph' }]).run();
+      notesFlushSave();
+    } else if (notesSession.doc) {
+      notesSession.doc.content = (notesSession.doc.content || []).concat([node, { type: 'paragraph' }]);
+      notesSave();
+    } else {
+      notesSession.migrateHtml = (notesSession.migrateHtml || '') + notesScriptureHtml(attrs) + '<p></p>';
+      notesSave();
+    }
+    showToast(`Added ${attrs.ref}`);
   }
 
   function addVerseToNotes(verseNum) {
-    const text = getVerseText(verseNum);
-    const ref  = `${currentBook.name} ${currentChapter}:${verseNum}`;
-    if (notesSession.entries.some(e => e.ref === ref)) {
-      showToast(`${ref} already in notes`); openNotesPanel(); return;
-    }
-    notesSession.entries.push({ ref, text, notes: '' });
-    notesSave();
-    if (document.getElementById('notes-panel').classList.contains('visible')) renderNotesPanel();
-    showToast(`Added ${ref}`);
+    notesAddScripture([verseNum]);
+    if (document.getElementById('notes-panel').classList.contains('visible')) notesScrollToEnd();
+  }
+
+  function notesScrollToEnd() {
+    notesEnsureEditor().then(ed => {
+      if (!ed) return;
+      ed.commands.focus('end');
+      const last = ed.view.dom.lastElementChild;
+      if (last) last.scrollIntoView({ block: 'center' });
+    });
   }
 
   function ctxAddToNotes() {
@@ -9014,31 +9066,6 @@ function shareCtxCopy() {
   setTimeout(() => { btn.textContent = '📋 Copy to clipboard'; btn.classList.remove('copied'); }, 2000);
 }
 
-  // ── INTRO EDITOR ─────────────────────────────────────────────────────────
-  function notesIntroInput() {
-    notesSession.intro = document.getElementById('notes-intro-area').innerHTML;
-    clearTimeout(notesSaveTimer);
-    notesSaveTimer = setTimeout(notesSave, 600);
-  }
-
-
-  function introToText() {
-    const div = document.createElement('div');
-    div.innerHTML = notesSession.intro || '';
-    function walk(node, depth) {
-      let t = '';
-      node.childNodes.forEach(c => {
-        if (c.nodeType === 3) { t += c.textContent; }
-        else if (c.tagName === 'LI') { t += '  '.repeat(depth) + '• ' + walk(c, depth).trim() + '\n'; }
-        else if (c.tagName === 'UL' || c.tagName === 'OL') { t += walk(c, depth + 1); }
-        else if (/^(P|DIV|BR)$/.test(c.tagName)) { t += walk(c, depth) + '\n'; }
-        else { t += walk(c, depth); }
-      });
-      return t;
-    }
-    return walk(div, 0).trim();
-  }
-
   function formatGroupRef(verses) {
     if (verses.length === 1) return verses[0].ref;
     const nums = verses.map(v => parseInt(v.ref.match(/:(\d+)$/)[1]));
@@ -9049,103 +9076,112 @@ function shareCtxCopy() {
 
   function selectionAddToNotes() {
     const sorted = Array.from(selectedVerses).sort((a,b) => a-b);
-    if (sorted.length === 1) {
-      addVerseToNotes(sorted[0]);
-    } else {
-      const verses = sorted.map(n => ({
-        ref: `${currentBook.name} ${currentChapter}:${n}`,
-        text: getVerseText(n)
-      }));
-      const groupRef = formatGroupRef(verses);
-      const firstRef = verses[0].ref;
-      if (notesSession.entries.some(e =>
-        e.ref === firstRef || (e.verses && e.verses.some(v => v.ref === firstRef))
-      )) { showToast(`${groupRef} already in notes`); openNotesPanel(); return; }
-      notesSession.entries.push({ verses, notes: '' });
-      notesSave();
-      if (document.getElementById('notes-panel').classList.contains('visible')) renderNotesPanel();
-      showToast(`Added ${groupRef}`);
-    }
-    clearSelection(); openNotesPanel();
+    if (!sorted.length) return;
+    notesAddScripture(sorted);
+    clearSelection();
+    openNotesPanel();
+    notesScrollToEnd();
   }
 
   function startNewNotesSession() {
     if (!confirm('Start a new session? Your current notes are saved and can still be exported.')) return;
+    notesFlushSave();
     notesSession.closed = true; notesSave();
-    notesSession = notesNewObj(); notesSave();
-    notesFilterEntries('');
-    renderNotesPanel();
-    if (notesSidebarVisible) renderNotesSidebar();
-    showToast('New session started');
+    notesSwitchTo(notesNewObj()).then(() => {
+      if (notesSidebarVisible) renderNotesSidebar();
+      showToast('New session started');
+      notesEditor && notesEditor.commands.focus();
+    });
   }
 
   // ── NOTES EXPORT ─────────────────────────────────────────────────────────
+  // All three read the session's Tiptap JSON
+
+  function notesExportDoc() {
+    notesFlushSave();
+    return notesSession.doc || { type: 'doc', content: [] };
+  }
+
+  function notesInlineText(n) {
+    return (n.content || []).map(c => c.type === 'text' ? c.text : c.type === 'hardBreak' ? '\n' : notesInlineText(c)).join('');
+  }
+
+  function notesDocToText(doc) {
+    const out = [];
+    const walk = (nodes, depth, quote) => (nodes || []).forEach(n => {
+      const pad = '  '.repeat(depth) + (quote ? '> ' : '');
+      switch (n.type) {
+        case 'paragraph': out.push(pad + notesInlineText(n)); break;
+        case 'heading': {
+          const t = notesInlineText(n);
+          out.push('', n.attrs && n.attrs.level === 2 ? t.toUpperCase() : t, n.attrs && n.attrs.level === 2 ? '─'.repeat(Math.min(50, t.length)) : '');
+          break;
+        }
+        case 'bulletList': case 'orderedList':
+          (n.content || []).forEach((li, i) => {
+            const [first, ...rest] = li.content || [];
+            const marker = n.type === 'orderedList' ? `${(n.attrs && n.attrs.start || 1) + i}. ` : '• ';
+            out.push(pad + marker + (first ? notesInlineText(first) : ''));
+            walk(rest, depth + 1, quote);
+          });
+          break;
+        case 'blockquote': walk(n.content, depth, true); break;
+        case 'horizontalRule': out.push('', '─'.repeat(40), ''); break;
+        case 'scripture': {
+          const a = n.attrs || {};
+          out.push('', `[ ${a.ref}${a.tr ? '  ·  ' + a.tr : ''} ]`);
+          (a.verses || []).forEach(v => out.push(`  ${v.n}  "${v.t}"`));
+          out.push('');
+          break;
+        }
+        default: walk(n.content, depth, quote);
+      }
+    });
+    walk(doc.content, 0, false);
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
 
   function notesExportTxt() {
+    const doc = notesExportDoc();
     const title = notesSession.title || 'Sermon Notes';
     const trans = TRANSLATIONS[notesSession.translation] || notesSession.translation;
-    const lines = [title.toUpperCase(), `${notesSession.date}  ·  ${trans}`, '═'.repeat(50), ''];
-    const introText = introToText();
-    if (introText) lines.push(introText, '', '─'.repeat(50), '');
-    notesSession.entries.forEach(e => {
-      if (e.verses) {
-        lines.push(`[ ${formatGroupRef(e.verses)} ]`);
-        e.verses.forEach(v => lines.push(`  ${v.ref.match(/:(\d+)$/)[1]}  "${v.text}"`));
-      } else {
-        lines.push(`[ ${e.ref} ]`, `"${e.text}"`);
-      }
-      lines.push('', notesEntryToText(e.notes) || '(no notes)', '', '─'.repeat(40), '');
-    });
+    const text = [title.toUpperCase(), `${notesSession.date}  ·  ${trans}`, '═'.repeat(50), '', notesDocToText(doc)].join('\n');
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
     a.download = (notesSession.title || 'sermon-notes').replace(/\s+/g,'-') + '.txt';
     a.click();
   }
 
   function notesExportPdf() {
+    notesExportDoc();
+    if (!notesEditor) { showToast('Open Notes to export'); return; }
     const title = notesSession.title || 'Sermon Notes';
     const trans = TRANSLATIONS[notesSession.translation] || notesSession.translation;
-    const entriesHtml = notesSession.entries.map(e => {
-      if (e.verses) {
-        const quotesHtml = e.verses.map(v =>
-          `<blockquote><sup>${notesEsc(v.ref.match(/:(\d+)$/)[1])}</sup> ${notesEsc(v.text)}</blockquote>`
-        ).join('');
-        return `<div class="entry"><div class="ref">${notesEsc(formatGroupRef(e.verses))}</div>${quotesHtml}<div class="notes">${e.notes || '<em>No notes</em>'}</div></div>`;
-      }
-      return `<div class="entry"><div class="ref">${notesEsc(e.ref)}</div><blockquote>${notesEsc(e.text)}</blockquote><div class="notes">${e.notes || '<em>No notes</em>'}</div></div>`;
-    }).join('');
-    const introHtml = notesSession.intro
-      ? `<div class="intro">${notesSession.intro}</div>` : '';
+    const body = notesEditor.getHTML(); // serialised by the editor: text is escaped
     const w = window.open('', '_blank');
+    if (!w) { showToast('Allow pop-ups to export a PDF'); return; }
     w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8">
       <title>${notesEsc(title)}</title>
       <style>
-        body{font-family:Georgia,serif;max-width:660px;margin:40px auto;color:#222;font-size:14px}
+        body{font-family:Georgia,serif;max-width:660px;margin:40px auto;color:#222;font-size:14px;line-height:1.7}
         h1{font-size:22px;margin-bottom:4px}
+        h2{font-size:17px;margin:22px 0 6px} h3{font-size:15px;color:#5f9a2e;margin:18px 0 4px}
         .meta{color:#666;font-size:12px;border-bottom:2px solid #7DC243;padding-bottom:10px;margin-bottom:20px}
-        .intro{margin-bottom:24px;padding-bottom:20px;border-bottom:1px dashed #ccc;line-height:1.7}
-        .intro ul{list-style-type:disc;padding-left:1.4em;margin:4px 0}
-        .intro ul ul{list-style-type:circle;padding-left:1.4em}
-        .intro ul ul ul{list-style-type:square;padding-left:1.4em}
-        .intro ol{list-style-type:decimal;padding-left:1.6em;margin:4px 0}
-        .intro ol ol{list-style-type:lower-alpha;padding-left:1.6em}
-        .intro ol ol ol{list-style-type:lower-roman;padding-left:1.6em}
-        .entry{margin-bottom:28px;padding-bottom:24px;border-bottom:1px solid #e0e0e0}
-        .ref{font-weight:bold;font-size:15px;color:#5f9a2e;margin-bottom:8px}
-        blockquote{margin:0 0 12px;padding:10px 16px;background:#f8f7f2;border-left:3px solid #7DC243;font-style:italic;color:#444}
-        .notes{line-height:1.7}
-        .notes ul{list-style-type:disc;padding-left:1.4em;margin:4px 0}
-        .notes ul ul{list-style-type:circle;padding-left:1.4em}
-        .notes ul ul ul{list-style-type:square;padding-left:1.4em}
-        .notes ol{list-style-type:decimal;padding-left:1.6em;margin:4px 0}
-        .notes ol ol{list-style-type:lower-alpha;padding-left:1.6em}
-        .notes ol ol ol{list-style-type:lower-roman;padding-left:1.6em}
-        em{color:#aaa}
+        p{margin:6px 0}
+        ul{list-style-type:disc;padding-left:1.4em;margin:4px 0} ul ul{list-style-type:circle} ul ul ul{list-style-type:square}
+        ol{list-style-type:decimal;padding-left:1.6em;margin:4px 0} ol ol{list-style-type:lower-alpha} ol ol ol{list-style-type:lower-roman}
+        li p{margin:2px 0}
+        blockquote{margin:8px 0;padding:2px 14px;border-left:3px solid #ccc;color:#444}
+        mark{background:#fff3a3}
+        hr{border:none;border-top:1px solid #ddd;margin:18px 0}
+        .notes-scripture{margin:12px 0;padding:10px 16px;background:#f8f7f2;border-left:3px solid #7DC243;page-break-inside:avoid}
+        .notes-scripture-ref{font-family:Arial,sans-serif;font-weight:bold;font-size:12px;letter-spacing:.04em;color:#5f9a2e;margin-bottom:4px}
+        .notes-scripture-text{font-style:italic;color:#444}
         @media print{body{margin:20px}}
       </style></head><body>
       <h1>${notesEsc(title)}</h1>
-      <div class="meta">${notesSession.date} &nbsp;·&nbsp; ${notesEsc(trans)}</div>
-      ${introHtml}${entriesHtml}</body></html>`);
+      <div class="meta">${notesEsc(notesSession.date)} &nbsp;·&nbsp; ${notesEsc(trans)}</div>
+      ${body}</body></html>`);
     w.document.close();
     setTimeout(() => w.print(), 400);
   }
@@ -9154,61 +9190,80 @@ function shareCtxCopy() {
     const btn = document.getElementById('notes-btn-docx');
     btn.textContent = 'Loading…'; btn.disabled = true;
     try {
+      const doc = notesExportDoc();
       if (!window.docx) await new Promise((res, rej) => {
         const s = document.createElement('script');
         s.src = 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js';
         s.onload = res; s.onerror = rej;
         document.head.appendChild(s);
       });
-      const { Document, Paragraph, TextRun, HeadingLevel, BorderStyle, Packer } = window.docx;
+      const { Document, Paragraph, TextRun, HeadingLevel, BorderStyle, Packer, LevelFormat, AlignmentType } = window.docx;
       const title = notesSession.title || 'Sermon Notes';
       const trans = TRANSLATIONS[notesSession.translation] || notesSession.translation;
+      const runs = (n, extra) => {
+        const out = [];
+        (n.content || []).forEach(c => {
+          if (c.type === 'hardBreak') { out.push(new TextRun({ text: '', break: 1 })); return; }
+          if (c.type !== 'text') return;
+          const marks = (c.marks || []).map(m => m.type);
+          out.push(new TextRun(Object.assign({ text: c.text, bold: marks.includes('bold'), italics: marks.includes('italic'),
+            underline: marks.includes('underline') ? {} : undefined, strike: marks.includes('strike'),
+            highlight: marks.includes('highlight') ? 'yellow' : undefined }, extra || {})));
+        });
+        return out;
+      };
+      let listInstance = 0;
       const children = [
         new Paragraph({ text: title, heading: HeadingLevel.HEADING_1 }),
         new Paragraph({ children: [new TextRun({ text: `${notesSession.date}  ·  ${trans}`, color: '888888', size: 22 })] }),
         new Paragraph({ text: '' }),
       ];
-      // Add intro as plain text paragraphs
-      const introText = introToText();
-      if (introText) {
-        introText.split('\n').forEach(line =>
-          children.push(new Paragraph({ text: line }))
-        );
-        children.push(
-          new Paragraph({ text: '' }),
-          new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 1, color: 'cccccc' } }, text: '' }),
-          new Paragraph({ text: '' }),
-        );
-      }
-      notesSession.entries.forEach(e => {
-        if (e.verses) {
-          children.push(new Paragraph({ children: [new TextRun({ text: formatGroupRef(e.verses), bold: true, color: '5f9a2e', size: 26 })] }));
-          e.verses.forEach(v => children.push(
-            new Paragraph({ children: [new TextRun({ text: `${v.ref.match(/:(\d+)$/)[1]}  "${v.text}"`, italics: true, color: '555555' })], indent: { left: 720 } })
-          ));
-          children.push(new Paragraph({ text: '' }));
-        } else {
-          children.push(
-            new Paragraph({ children: [new TextRun({ text: e.ref, bold: true, color: '5f9a2e', size: 26 })] }),
-            new Paragraph({ children: [new TextRun({ text: `"${e.text}"`, italics: true, color: '555555' })], indent: { left: 720 } }),
-            new Paragraph({ text: '' }),
-          );
+      const walk = (nodes, depth, quote) => (nodes || []).forEach(n => {
+        const indent = quote ? { left: 720 } : undefined;
+        switch (n.type) {
+          case 'paragraph':
+            children.push(new Paragraph({ children: runs(n, quote ? { italics: true, color: '555555' } : null), indent })); break;
+          case 'heading':
+            children.push(new Paragraph({ children: runs(n), heading: n.attrs && n.attrs.level === 3 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2 })); break;
+          case 'bulletList': case 'orderedList': {
+            const instance = ++listInstance;
+            (n.content || []).forEach(li => (li.content || []).forEach((part, j) => {
+              if (part.type === 'paragraph') {
+                const p = { children: runs(part) };
+                if (j === 0) p[n.type === 'orderedList' ? 'numbering' : 'bullet'] = n.type === 'orderedList'
+                  ? { reference: 'notes-numbers', level: Math.min(depth, 3), instance } : { level: Math.min(depth, 3) };
+                else p.indent = { left: 720 * (depth + 1) };
+                children.push(new Paragraph(p));
+              } else walk([part], depth + 1, quote);
+            }));
+            break;
+          }
+          case 'blockquote': walk(n.content, depth, true); break;
+          case 'horizontalRule':
+            children.push(new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 1, color: 'cccccc' } }, text: '' })); break;
+          case 'scripture': {
+            const a = n.attrs || {};
+            children.push(new Paragraph({ spacing: { before: 160 }, children: [new TextRun({ text: a.ref + (a.tr ? '  ·  ' + a.tr : ''), bold: true, color: '5f9a2e', size: 22 })] }));
+            (a.verses || []).forEach(v => children.push(new Paragraph({ indent: { left: 720 }, children: [
+              new TextRun({ text: `${v.n}  `, color: '5f9a2e', size: 18 }), new TextRun({ text: v.t, italics: true, color: '555555' })] })));
+            children.push(new Paragraph({ text: '' }));
+            break;
+          }
+          default: walk(n.content, depth, quote);
         }
-        (notesEntryToText(e.notes) || '(no notes)').split('\n').forEach(line =>
-          children.push(new Paragraph({ text: line }))
-        );
-        children.push(
-          new Paragraph({ text: '' }),
-          new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 1, color: 'cccccc' } }, text: '' }),
-          new Paragraph({ text: '' }),
-        );
       });
-      const blob = await Packer.toBlob(new Document({ sections: [{ children }] }));
+      walk(doc.content, 0, false);
+      const numbering = { config: [{ reference: 'notes-numbers', levels: [0, 1, 2, 3].map(l => ({
+        level: l, format: [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN, LevelFormat.DECIMAL][l],
+        text: `%${l + 1}.`, alignment: AlignmentType.START,
+        style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 } } } })) }] };
+      const blob = await Packer.toBlob(new Document({ numbering, sections: [{ children }] }));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = (title.replace(/\s+/g,'-') || 'sermon-notes') + '.docx';
       a.click();
     } catch(err) {
+      console.error('[notes] DOCX export failed', err);
       showToast('DOCX failed — try PDF instead.');
     } finally {
       btn.textContent = 'DOCX'; btn.disabled = false;
@@ -9311,12 +9366,6 @@ function shareCtxCopy() {
     if (sepiaBtn) sepiaBtn.classList.toggle('active', theme === 'sepia');
   }
 
-  // ── Notes colour ──
-  function notesGlobalFmtColor(color) {
-    if (!notesActiveFocusedElement || !color) return;
-    notesActiveFocusedElement.focus();
-    document.execCommand('foreColor', false, color);
-  }
 
   // Initialise on load
   notesInit();

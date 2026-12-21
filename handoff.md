@@ -1,6 +1,6 @@
 # COC Website — Handoff
 
-*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v81`*
+*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v82`*
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v81`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v82`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -174,7 +174,7 @@ Unique constraint on `(user_id, book, chapter, verse)`. Row-Level Security enabl
 | Lexicon data lazy-loaded from JSON; HTML 7.3 MB → 0.5 MB | 22 | #87 |
 | Network-first service worker + tolerant pre-cache | 22 | #88, #90 |
 | Word search with filters + pagination | early | — |
-| Sermon notes (localStorage, multi-session, export TXT/DOCX/PDF) | 6–7 | #15 |
+| Sermon notes (localStorage, multi-session, export TXT/DOCX/PDF) — Tiptap editor since session 36 | 6–7, 36 | #15 |
 | Session history nav `«»` | 9 | #19 |
 | Sepia theme | 9 | #19 |
 | Grid chapter/verse picker | 8 | #17 |
@@ -319,6 +319,25 @@ Reported: in Study > Commentary only Tyndale loaded; Adam Clarke, Matthew Henry 
 - **Fix:** `NETWORK_ONLY` in `service-worker.js` now also matches `/(adam-clarke|matthew-henry|jamieson-fausset-brown).json`, so the browser HTTP cache handles them. `loadCommentaryChapter` retries the download 3 times and throws a clearer message. Offline use of those three commentaries is no longer provided by the worker cache.
 - **To verify:** after deploy, reload the reader once or twice on a phone (new worker must activate), then open each of the three commentaries. If it still fails, get the Network tab status for the JSON on that device before touching code.
 - **Seen in passing, not investigated:** live page logs a 404 for `/COC_Logo_2026.png` and a failed `supabase.co/auth/v1/signup` request.
+
+---
+
+### Session 36c — 2026-12-21 · Notes rebuilt on Tiptap
+
+**SW v81 → v82**
+
+Owner disliked the notes structure (intro box + one card per verse, each its own `contenteditable`, formatted with deprecated `document.execCommand`). Compared Editor.js and Tiptap with working mock-ups; owner chose **Tiptap** (word-processor feel, selection across the whole document).
+
+- **Bundle.** `tiptap-3.35.3.min.js` at the repo root (~390 KB, ~124 KB gzipped), built by `.github/scripts/tiptap/build.sh` from pinned versions in `.github/scripts/tiptap/package.json` (`.github/` is tracked but never deployed; `SCRIPTS/` is gitignored, so it can't live there). Exposes `window.Tiptap`. Loaded on first open of Notes (`loadTiptap`), and listed in the SW `SHELL` for offline. **Upgrade:** bump all `@tiptap/*` to one version, run the script, update `TIPTAP_SRC` and the SW `SHELL` entry, delete the old file, bump the SW.
+- **Model.** One document per session: `session.doc` (Tiptap JSON), `v: 2`. Old sessions convert on first open (`notesMigrate` → `migrateHtml` → editor parses → `doc`); intro becomes the opening text, each card a scripture block + its note. Originals kept in `session.legacy`. Storage key unchanged (`coc_notes_sessions`, localStorage only — no sync yet).
+- **Scripture block** (`notesScriptureNode`): atom, draggable; attrs `ref, tr, book, chapter, verses[{n,t}]`; node view with the reference (click → opens that passage in the reader) and ✕ remove. "Notes" in the selection bar / verse menu appends a block whether or not the editor is open (`notesAddScripture`). Duplicates are allowed now (quoting a verse twice in a sermon is legitimate).
+- **Toolbar** (`NOTES_CMDS`): bold, italic, underline, marker, H2, H3, bullet/numbered list (Tab / Shift+Tab nest), quote, divider, undo/redo. Font family, size and colour pickers were **removed on purpose** (consistency); Tiptap's markdown shortcuts work (`## `, `- `, `1. `).
+- **Search** highlights matches in place via a decoration plugin; scripture blocks whose text matches get a yellow ring; count shown.
+- **Exports** rebuilt from JSON: TXT (`notesDocToText`), PDF (editor `getHTML()` in a print window), DOCX (headings, bullet/numbered lists with restart per list, bold/italic/underline/marker, scripture blocks).
+- Saves debounce 600 ms, and flush on close, session switch, `visibilitychange` and `pagehide`. A failed save (storage full) shows a toast.
+- Also fixed: sessions sidebar showed only the month ("December") because the date was split at the first space.
+- **Tested** headless (desktop + iPhone 13): conversion of two old sessions incl. a multi-verse entry and HTML/plain notes, add from reader while closed, toolbar + persistence across reload, search, remove + undo, TXT/DOCX/PDF, new/switch/convert closed session, jump to passage. No console errors. **Not tested:** real phone typing, iOS keyboard + sticky toolbar, very large sessions.
+- **Next:** sync notes to Supabase (JSON is ready for it); "+ Scripture" button to quote by typing a reference; possibly a floating toolbar on mobile.
 
 ---
 
