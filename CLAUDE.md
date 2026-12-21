@@ -7,8 +7,12 @@ Live URL: `https://toddsroadcoctt.org` · Repo: `brandonr2630/coc-website`
 Static HTML/CSS/JS church site. No build system or bundler — files deployed as-is.
 
 - **`index.html`** — main site page
-- **`bible-reader.html`** (~9 900 lines) — entire Bible reader app (inline CSS + JS)
-- **`service-worker.js`** — PWA offline; network-first for pages/`service-worker.js`, cache-first for JSON data; network-only for `bolls.life` and Google Fonts. Current `CACHE` name: see `service-worker.js` line 7. **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
+- **`bible-reader.html`** (~770 lines) — the Bible reader's markup. Its styles and code are in separate files, loaded with `?v=<cache version>` (kept in step by `bump-sw.sh`, checked by the static checks):
+  - **`css/reader.css`** — all reader styles
+  - **`js/reader.js`** — main script: books/reading, translations, highlights, sign-in, search, commentary, dictionary, Strong's, cross-references
+  - **`js/study.js`** — notes (Tiptap), My Highlights panel, atlas, side-by-side layout and tabs
+  - Both are **classic scripts sharing globals** (inline `onclick` handlers call their functions); `js/study.js` runs after `js/reader.js`. Splitting them into ES modules is in progress (see `handoff.md`).
+- **`service-worker.js`** — PWA offline. **Allow-list:** only same-site files and the pinned CDN libraries go through it; everything else (Supabase, bolls.life, fonts, the three big commentaries) goes straight to the network. Pages network-first; app files cache-first; data (`*.json`, `*.webp`, `plates/`) cache-first in a cache that survives version bumps, re-checked daily with ETag/Last-Modified. Current `CACHE` name: the `CACHE` constant near the top of `service-worker.js` (data lives in a separate `DATA_CACHE` that survives bumps). **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
   ```bash
   .github/scripts/bump-sw.sh
   ```

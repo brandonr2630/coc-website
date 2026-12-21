@@ -1,10 +1,32 @@
 # COC Website — Handoff
 
-*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v84`*
+*Last updated: 2026-12-21 · Sessions 22-24, 26-37a · SW `coc-bible-v87`*
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
 > ⚠️ **Supabase pauses when idle.** `COC Website` was found paused on 2026-10-18 and again on 2026-12-20. The 2026-12-20 restore was **refused**: the owner's account is at the free plan's 2-active-project limit, so the reader was moved to a new church-owned project, `coc-bible-project` (`buiimjkexunoowtxwrld`). Highlights and accounts in the old project were **not** migrated (the old project still holds them while paused; a dashboard backup download is the way to recover them if ever needed). Since 2026-12-20 the **`Supabase keep-awake`** workflow (`.github/workflows/supabase-keepalive.yml`) reads one row every 3 days to stop it idling; a failed run emails the repo owner. If highlights or sign-in stop working, check project status first (Supabase dashboard → Restore project).
+
+---
+
+## ▶ Start here (next session)
+
+**State on 2026-12-21 (end of session 37a):** master = live = **v87**, all checks green. In one long session (36–37a, PRs #127–#137): highlights bug fixed (worker was caching Supabase), tags everywhere, notes rebuilt on Tiptap with sync across devices, notes beside the reader with study tools as tabs, automated PR checks (static + 26 Playwright tests), highlights kept across sign-in, service-worker allow-list + lasting data cache, after-deploy check/retry, and **stage 1 of the module split** (CSS/JS moved out of the page unchanged).
+
+**Waiting on the owner**
+1. **GreenGeeks support ticket** (sent 2026-12-21): asked whether their firewall blocks GitHub Actions (SSH timeouts on deploys at 02:16, 03:02 and 03:05 UTC; HTTPS unreachable at 17:36 UTC) and to whitelist GitHub's `actions` ranges; Q3 asked whether cron + cPanel Git™ Version Control (`.cpanel.yml`) works on the plan. **If they can't whitelist → switch to a pull deploy** (server cron pulls from GitHub with a read-only deploy key; outgoing connections aren't blocked). See Known Issues.
+2. Optional: GitHub → Settings → Branches → require the **Static checks** and **Smoke tests** to pass before merging.
+
+**Next: module split, stage 2** (the owner chose to do it in a fresh session)
+- Today `js/reader.js` (~7 000 lines) and `js/study.js` (~1 550) are **classic scripts sharing globals**; `bible-reader.html` has ~157 inline `onclick`/`oninput` handlers calling those globals, and `js/study.js` wraps functions from `js/reader.js` (tabs) and is called back from it (`notesOnSignedIn`, guarded with `typeof` — see session 36h).
+- Suggested order, **one PR per step, full test suite each time** (`cd .github/tests && npm ci && npx playwright install chromium && BASE_REF=origin/master npm test`):
+  1. Map the top-level sections of `js/reader.js` (they are marked `// ── Name ──`) and the globals each one defines/uses; write the map into this file.
+  2. Convert both files to `<script type="module">` **with a temporary bridge**: each module ends with `Object.assign(window, { …functions inline handlers or other files use… })`, so inline handlers keep working. Modules are deferred and strict-mode: check top-level code that runs before `DOMContentLoaded`, `this` at top level, and implicit globals. Extend `static-checks.mjs` to lint `type="module"` (it currently reports module scripts as "not covered").
+  3. Split by feature into `js/*.js` modules with explicit `import`/`export` (data/books, reading/render, highlights, auth, search, commentary/dictionary/Strong's, cross-refs, settings; notes, panels, atlas from `study.js`). Keep the service-worker `REQUIRED` list and `?v=` in step (static checks enforce both).
+  4. **Panel manager** (`js/panels.js`): one registry for open/close, body classes, layout modes and tabs; replaces per-panel `margin-right` rules and the MutationObserver + function-wrapping in `SIDE_TABS` (session 36d).
+  5. Replace inline handlers with `addEventListener` / delegation feature by feature, shrinking the `window` bridge to nothing.
+- Keep doing: plant-a-bug to prove a new test fails, screenshot UI changes, after-deploy check + `check-live.sh` from the session (it can reach the site).
+
+**Later:** companion e-reader for extra-biblical literature (the owner wants to discuss scope first: which works, inside the reader or a separate app; `LIBRARY/` has local e-book conversion tools) — easier after stage 2 so it can reuse notes/highlights/panels.
 
 ---
 
@@ -16,10 +38,13 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v84`** |
+| Service worker | `CACHE` constant at the top of `service-worker.js` · **current: `coc-bible-v87`** (data in `coc-bible-data-v1`, kept across bumps) · the reader's `css/`+`js/` URLs carry `?v=87` |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
+| Supabase tables | `highlights` (session 36 and earlier) · `notes_sessions` (session 36h; SQL in `.github/sql/notes_sessions.sql`, run 2026-12-21) — both RLS, own rows only |
+| PR checks | `.github/workflows/checks.yml` → *Static checks* + *Smoke tests* (`.github/tests/`, fake Supabase). Run locally before pushing (see Runbooks) |
+| After deploy | `.github/workflows/deploy-followup.yml` → live version + CSS/JS files load (`.github/scripts/check-live.sh`, also runnable by hand); retries a failed push deploy once after 15 min |
 
 > **SW bump rule:** run `.github/scripts/bump-sw.sh` (Git Bash on Windows). It reads the version from `origin/master`, never the local file, and sets master + 1, so re-running it is safe.
 
@@ -28,9 +53,9 @@
 ## Tech Stack
 
 - **Vanilla HTML / CSS / JS** — no build system, no bundler, no npm, no framework
-- **Two deployable files:** `index.html` (landing page) · `bible-reader.html` (~9 500 lines — entire app; lexicon data lives in separate JSON files)
-- **Service worker** (`service-worker.js`) — PWA offline. **Network-first** (4 s timeout, cache fallback) for navigations, `*.html` and `service-worker.js`; **cache-first** for JSON data and icons; **network-only** (`NETWORK_ONLY`, line 27) for `bolls.life`, Google Fonts and the three local commentaries (`adam-clarke`, `matthew-henry`, `jamieson-fausset-brown` — since #123, so they rely on the browser HTTP cache and are **not available offline**). Only `/bible-reader.html` is required at install, other shell assets are best-effort
-- **Supabase** (`@supabase/supabase-js@2`) — highlights persistence + user auth (anonymous + email/password + Google OAuth)
+- **Pages:** `index.html` (landing page) · `bible-reader.html` (the reader's markup, ~770 lines) with **`css/reader.css`**, **`js/reader.js`** (main) and **`js/study.js`** (notes, My Highlights panel, atlas, tabs) — classic scripts sharing globals until the module split (see Start here) · `tiptap-3.35.3.min.js` (notes editor, loaded on first open)
+- **Service worker** (`service-worker.js`) — PWA offline, **allow-list** (`classify()`): only same-site files and the pinned CDN libraries are handled; everything else (Supabase, bolls.life, fonts) goes straight to the network. Pages network-first (4 s, cache fallback); app files cache-first (`CACHE`, replaced on each bump); data (`*.json`, `*.webp`, `plates/`) cache-first in **`coc-bible-data-v1`, kept across bumps**, re-checked at most daily with ETag/Last-Modified (GreenGeeks sends both). The three big commentaries bypass the worker (HTTP cache only, **not offline**). `REQUIRED` at install: `bible-reader.html` + `css/reader.css` + `js/reader.js` + `js/study.js`
+- **Supabase** (`@supabase/supabase-js@2.118.0`, SRI-pinned) — highlights + notes sync (`notes_sessions`) + user auth (anonymous + email/password + Google OAuth)
 - **External read-only APIs:** `bolls.life` (NKJV, never cached), `bible.helloao.org` (additional commentaries, cached in localStorage)
 - **Translation & reference JSON** — all served as static files from repo root, fetched client-side
 
@@ -245,7 +270,7 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 | 🟠 MEDIUM | Event listeners never removed on navigation | Memory leak after 20+ navigations on mobile | 2 h | Open |
 | 🟠 MEDIUM | Interlinear loads `hebrew.json` (31 MB) / `greek-nt.json` (21 MB) whole into memory | Can crash low-end phones | 3 h | Open |
 | 🟠 MEDIUM | Large JSONs still go through the worker's Cache Storage: `hebrew.json` 31 MB, `isbe.json` 27 MB, `greek-nt.json` 21 MB, `bsb.json` 13 MB. #123 showed this fails on phones for the commentaries | Likely "Failed to fetch" on phones for ISBE / interlinear / BSB — **unverified** | 1 h + device test | Open |
-| 🟠 MEDIUM | Every SW version bump deletes the whole cache, data included | Offline readers lose translations and plates until next online visit | 2 h (separate versioned data cache) | Open |
+| ~~🟠 MEDIUM~~ | ~~Every SW version bump deletes the whole cache, data included~~ | — | — | **Fixed session 36g (v85)** — separate `coc-bible-data-v1` |
 | 🟡 LOW | Commentaries are network-only since #123 | Adam Clarke / Matthew Henry / JFB not available offline (HTTP cache only) | — | Accepted trade-off |
 | ~~🟠 MEDIUM~~ | ~~No request cancellation on rapid chapter nav~~ | — | — | **Fixed (#97)** — parallel/commentary/interlinear renderers and the main error path now honour `renderToken` |
 | ~~🟡 LOW~~ | ~~NKJV word search disabled~~ | — | — | **Fixed (#121)** — code read `data.verses`, bolls returns `results` (128/page). Residual risk: bolls.life 429 rate limit on heavy searches |
@@ -255,6 +280,11 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 | ~~🟠 MEDIUM~~ | ~~Highlight save/load ignore Supabase errors~~ | — | — | **Fixed session 36 (v80)** |
 | ~~🟡 LOW~~ | ~~`signOut()` could create two anonymous users~~ | — | — | **Fixed session 36 (v80)** |
 | 🟡 LOW | Google consent screen shows `buiimjkexunoowtxwrld.supabase.co`, not `toddsroadcoctt.org` | Cosmetic; may look odd to members | Supabase custom domain (paid add-on) | Open |
+| 🟠 MEDIUM | **GreenGeeks intermittently refuses GitHub Actions** (SSH timeouts on deploy; HTTPS unreachable from the after-deploy check while the site is up) | Deploys fail or land late; false alarms | Support ticket sent 2026-12-21; fallback = pull deploy via cron + cPanel Git | Waiting on GreenGeeks |
+| 🟠 MEDIUM | Classic scripts share globals across files: a function in `js/study.js` may not exist yet when `js/reader.js` calls it on a fast load (bit us in 36h) | Intermittent errors | Module split stage 2 | Open (guarded case by case) |
+| 🟡 LOW | Notes sync: if one session is edited on two devices before they sync, the newer edit wins for the whole session | Rare lost edits | Merge per block (large) | Accepted |
+| 🟡 LOW | Anonymous Supabase users accumulate (every first visit; tests in session 36 added ~15) | Clutter only | Periodic clean-up of anonymous users older than N days | Open |
+| 🟡 LOW | Static checks lint only classic scripts; `type="module"` is reported as not covered | Must be extended in stage 2 | 1 h | Open |
 
 ---
 
@@ -262,15 +292,22 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 
 ### Deploy Checklist
 
-1. **Bump SW** — `.github/scripts/bump-sw.sh` (reads from `origin/master` to avoid conflicts)
-2. `git add bible-reader.html service-worker.js [any new .json files]`
-3. `git commit -m "feat/fix(bible-reader): ..."`
-4. `git push origin <branch>` → open PR (branch protection requires PR on `master`)
-5. Merge → deploy triggers automatically (~20 s)
-6. Verify: `gh run list --limit 1`
-7. Reload the page on device to pick up the new SW (`F5` is enough — SW has `skipWaiting` + `clients.claim`)
+1. **Bump SW** — `.github/scripts/bump-sw.sh` (reads from `origin/master` to avoid conflicts; also updates every `?v=` on the reader's CSS/JS)
+2. **Run the checks** — `cd .github/tests && npm ci && npx playwright install chromium && BASE_REF=origin/master npm test` (static checks fail on a missing bump, undefined names, duplicate functions, broken inline handlers, missing/unprecached files, mismatched `?v=`). Add a test with every fix.
+3. `git add bible-reader.html css/ js/ service-worker.js [any new .json files]`
+4. `git commit -m "feat/fix(bible-reader): ..."`
+5. `git push origin <branch>` → open PR (branch protection requires PR on `master`)
+6. Merge → deploy triggers automatically (~20 s)
+7. Verify: `gh run list --limit 1`
+8. Reload the page on device to pick up the new SW (`F5` is enough — SW has `skipWaiting` + `clients.claim`)
 
-`index.html` changes don't need a SW bump (pages are network-first). If a file is ever missing live, run the workflow manually (Actions → Deploy to cPanel → Run workflow) for a full redeploy; the push deploy only uploads changed files.
+The static checks require a bump whenever any deployed file changes. If a file is ever missing live, run the workflow manually (Actions → Deploy to cPanel → Run workflow) for a full redeploy; the push deploy only uploads changed files.
+
+### When a deploy or the after-deploy check fails
+
+- **Deploy: `ssh: connect to host … port 22: Connection timed out`** — GreenGeeks refused GitHub (nothing was uploaded; the site is unchanged). `deploy-followup.yml` retries a failed push deploy once after 15 min. If that fails too, wait 30–60 min and run a full redeploy by hand (Actions → Deploy to cPanel → Run workflow). Never rely on the next push: it only uploads its own changed files.
+- **After deploy: "GitHub could not reach the site"** — open the site in a browser; if it loads, it's the same firewall issue and the deploy is probably fine. A Claude session can confirm with `.github/scripts/check-live.sh` (the `coc-website` cloud environment allows `toddsroadcoctt.org`).
+- **"The deploy is not live"** or **"Files missing on the live site"** — run a full redeploy.
 
 ### Adding a Translation
 
@@ -295,16 +332,70 @@ Then in `bible-reader.html`:
 
 ### Supabase Configuration (reference)
 
-- **Dashboard:** supabase.com → COC Website project
+- **Dashboard:** supabase.com → **coc-bible-project** (`buiimjkexunoowtxwrld`, church-owned account). The Supabase connector in Claude sessions has been signed into the old Terran Group account, which can't see this project: schema changes go through SQL files in `.github/sql/` that the owner runs in the SQL Editor
 - **Auth → URL Configuration → Redirect URLs:** must include `https://toddsroadcoctt.org/bible-reader.html` (required for PKCE OAuth)
 - **Auth → Providers → Google:** Client ID + Secret from Google Cloud Console → `coc-website` project → Web client 1
 - **RLS:** `highlights` table — users can only read/write their own rows (policy on `user_id = auth.uid()`)
+- **`notes_sessions`** — `.github/sql/notes_sessions.sql`: own rows only, anonymous users can't write; check it exists with `curl "$URL/rest/v1/notes_sessions?select=id&limit=1" -H "apikey: <publishable key>"` → `permission denied` = exists, `PGRST205` = missing
 
 ---
 
 ## Sessions
 
 Sessions are listed newest-first. Each entry captures what shipped; root-cause detail lives in git commit messages and PR descriptions.
+
+---
+
+### Session 37a — 2026-12-21 · Reader CSS and JS moved into files (module split, stage 1)
+
+**SW v86 → v87**
+
+First stage of splitting the reader. **Moved, not rewritten:** the page's `<style>` (144 KB) → `css/reader.css`; the main inline script (314 KB) → `js/reader.js`; the second (71 KB) → `js/study.js`. Each is loaded exactly where its block was, so run order and globals are unchanged. Rebuilding the page from the files reproduces `master` exactly (only the indentation of two closing tags differed). `bible-reader.html` 580 KB → 51 KB. The head theme script and the service-worker registration stay inline (the first must run before paint).
+
+- **`?v=<cache version>`** on the three URLs (host caches files ~15 days); `bump-sw.sh` updates them with the version; they are in the worker's `REQUIRED` precache (the reader can't run offline without them).
+- **Static checks** now follow local `<script src>` files (one program, errors reported at `js/reader.js:NNN`), check local stylesheets/scripts exist, every `?v=` equals the cache version, and every reader CSS/JS URL is precached; comments in the precache list are ignored.
+- **`check-live.sh`** also fetches each precached CSS/JS file after a deploy and fails with "Files missing on the live site" if one doesn't load (a missing file would break the site, not just leave it old).
+- Full suite 26/26 incl. offline.
+- **Next stages:** split `js/reader.js` by feature into ES modules with explicit imports/exports (inline handlers need `window.` exports or delegated listeners), a panel manager replacing per-panel margins and the tabs observer/wrapping, then the same for `js/study.js`.
+
+---
+
+### Session 36i — 2026-12-21 · Clearer after-deploy check; GreenGeeks blocks GitHub at times
+
+No SW change (only `.github/` and docs).
+
+- After #135 deployed, the after-deploy check failed with "live <unreachable>" five times while the site was up and on v86 (checked from this session, which can now reach `toddsroadcoctt.org`). Together with the SSH timeouts on two deploys today, this points to **GreenGeeks' firewall intermittently blocking GitHub's runners**. **Owner action suggested:** ask GreenGeeks to allow GitHub Actions' IP ranges (`https://api.github.com/meta`, key `actions`) for SSH and HTTPS.
+- The check is now `.github/scripts/check-live.sh` (runnable locally) and says which of three things happened: *GitHub could not reach the site* (with curl's error and the firewall explanation), *the site answered with an error* (HTTP code; 403 = firewall/security rule, 5xx = server), or *the deploy is not live* (wrong version → run a full redeploy). Six tries, 30 s apart. Tested here against the live site (pass), a wrong version, a 404 and an unreachable host.
+
+---
+
+### Session 36h — 2026-12-21 · Notes sync across devices
+
+**SW v85 → v86** · **Needs the SQL in `.github/sql/notes_sessions.sql` run once in the church project** (Supabase → SQL Editor). Until then the reader shows "Sync unavailable" and notes stay on the device.
+
+- **Table `notes_sessions`** (PK `user_id, id`): title, date, translation, `doc` (Tiptap JSON), `deleted`, `updated_at`. RLS: own rows only; anonymous users can't insert/update (JWT `is_anonymous`). 2 MB cap per document.
+- **Model.** localStorage stays the working copy. Sessions gain `owner` (account id; none = written signed out), `updatedAt` (last edit — only real edits: title, document change, added scripture), `syncedAt`. **Last edit wins per session**; the open session is per device (not synced). Empty sessions are never uploaded. Old-format sessions are converted to JSON headlessly before upload (`notesEnsureDoc`).
+- **When.** Push 2.5 s after a save; pull + push on sign-in, on opening Notes (≥ 30 s apart), on returning to the tab with Notes open, on `online` after an error; retry every 30 s after a failure. A pull never overwrites the open session while a save is pending.
+- **Sign-in** adopts notes written while signed out (like highlights). **Sign-out** uploads first, then removes the account's uploaded notes from the device (shared computers); unuploaded ones stay hidden until that account signs in there. `coc_notes_owner` remembers the last account so its notes show before auth answers.
+- **Deletes** become tombstones (`deleted: true`) until uploaded, so other devices remove them too.
+- **Status** next to the date (`#notes-sync-status`): On this device · Sign in to sync / Syncing… / ✓ Synced / Not synced · will retry / Sync unavailable.
+- **Bug found by the tests:** the sign-in code (script 3) called `notesOnSignedIn` (script 4) before that script had run on fast loads, throwing and also skipping the highlight carry-over. Guarded with a `typeof` check plus a catch-up call when the notes script initialises. Lesson: functions across `<script>` blocks aren't guaranteed to exist at runtime — another reason for the module split.
+- **Tests** (`specs/notes-sync.spec.js`, 5, two "devices" sharing one fake Supabase): upload + second device sees it; edit on device B reaches A; signed-out notes join the account and leave the device on sign-out; delete propagates; missing table → "Sync unavailable", notes still saved. Fake Supabase now has generic tables, `missingTables`, and blocks anonymous notes writes. Shared helpers in `fixtures.js` (`prepareContext`, `openReader`, `signInWithEmail`). Full suite 26/26 twice.
+- **Not done:** merging two devices' edits to the *same* session (the later one wins whole); a cap on how many sessions are pulled.
+
+---
+
+### Session 36g — 2026-12-21 · Service worker allow-list, lasting data cache, deploy follow-up
+
+**SW v84 → v85**
+
+- **Allow-list** (`classify()` in `service-worker.js`). The worker handles only same-site GETs and the exact pinned CDN builds (`supabase-js@2.118.0`, `docx@8.5.0`); everything else gets no `respondWith` (browser default). Replaces the old "cache everything except `NETWORK_ONLY`", which is how Supabase responses ended up cached (#127). The three big commentaries still bypass the worker.
+- **`DATA_CACHE` = `coc-bible-data-v1`** for `*.json`, `*.webp`, `/plates/…` and the pinned libraries. **Not deleted on a version bump**, so offline readers keep translations (was a Known Issue). On first activation, data entries in old `coc-bible-vN` caches are moved across. Bump `DATA_CACHE` only if its format changes.
+- **Daily re-check of data**: cache first; in the background, at most once a day per file (7 days if the host sends no validators), a conditional request (`If-None-Match` / `If-Modified-Since`). 304 → just record the time (`/__sw-checked__` entry in `DATA_CACHE`); 200 → replace the cached copy, used from the next load.
+- **`.github/workflows/deploy-followup.yml`** (runs after every "Deploy to cPanel"): on success, checks the live `service-worker.js` version matches the deployed commit (5 tries, 30 s apart) and logs `kjv.json` headers (shows whether GreenGeeks sends ETag/Last-Modified — check the first run's log); on failure of a **push** deploy, waits 15 min and starts one full redeploy (`gh workflow run`), never retrying a manual/retried run, so it can't loop. The deploy itself lives in `brandonr2630/projects` (out of this repo's reach), so retries inside the rsync step aren't possible from here.
+- **Version numbering stays manual** (`bump-sw.sh`); automatic numbering would need the shared deploy workflow to rewrite files. The PR static check enforces the bump.
+- **Tests** (`specs/service-worker.spec.js`, 5): offline after one visit incl. another chapter; nothing outside the allow-list cached; a new version replaces the app cache and keeps data; a changed data file is picked up by the conditional check; an unchanged file costs one 304 and none within the day. The test server now sends ETag/Last-Modified and answers 304, and serves the worker under another version when the `sw_version` cookie is set (Playwright can't intercept the worker update check). Against the old worker 4 of 5 fail.
+- Known Issues updated: "Every SW version bump deletes the whole cache" fixed.
 
 ---
 
@@ -413,7 +504,7 @@ Reported: in Study > Commentary only Tyndale loaded; Adam Clarke, Matthew Henry 
 
 - **Not reproducible on desktop.** On the live site with the worker active, all three JSONs fetch fine (200, `application/json`, 12.4 / 31.4 / 9.4 MB, 1-3 s), so the files and deploy were not the problem.
 - **Suspected cause (unconfirmed on a phone):** the worker's cache-first path streamed the 9-31 MB files into Cache Storage. On mobile a dropped connection or storage quota fails that, and the `.catch` returns `undefined` for non-navigation requests, which the page sees as a bare `Failed to fetch`. Tyndale/Gill/Keil-Delitzsch are cross-origin helloao calls the worker never touches.
-- **Fix:** `NETWORK_ONLY` in `service-worker.js` now also matches `/(adam-clarke|matthew-henry|jamieson-fausset-brown).json`, so the browser HTTP cache handles them. `loadCommentaryChapter` retries the download 3 times and throws a clearer message. Offline use of those three commentaries is no longer provided by the worker cache.
+- **Fix:** the worker now bypasses (browser default) requests matching `/(adam-clarke|matthew-henry|jamieson-fausset-brown).json` — **since refactored in Session 36g to `SAME_ORIGIN_BYPASS` in the allow-list worker; behaviour unchanged**, so the browser HTTP cache handles them. `loadCommentaryChapter` retries the download 3 times and throws a clearer message. Offline use of those three commentaries is no longer provided by the worker cache.
 - **To verify:** after deploy, reload the reader once or twice on a phone (new worker must activate), then open each of the three commentaries. If it still fails, get the Network tab status for the JSON on that device before touching code.
 - **Seen in passing, not investigated:** live page logs a 404 for `/COC_Logo_2026.png` and a failed `supabase.co/auth/v1/signup` request.
 
@@ -798,13 +889,25 @@ Foundation: floating pill nav → consolidated controls, multiple translations (
 coc-website/
 ├── index.html                    Landing page
 ├── privacy.html / terms.html      Public policy pages (required by Google OAuth branding; footer-linked from index.html)
-├── bible-reader.html             Bible study app (~9 500 lines — CSS + HTML + JS)
+├── bible-reader.html             Bible reader markup (~770 lines); loads the files below with ?v=<cache version>
+├── css/reader.css                All reader styles
+├── js/reader.js                  Main script (classic, shared globals)
+├── js/study.js                   Notes, My Highlights panel, atlas, side-by-side + tabs (runs after reader.js)
+├── tiptap-3.35.3.min.js          Notes editor bundle (built by .github/scripts/tiptap/build.sh)
+├── atlas.js                      Atlas map (loaded on first open)
 ├── service-worker.js             PWA cache — see Quick Reference for current version
 ├── manifest.json                 PWA manifest
 ├── handoff.md                    This file
 ├── favicon.ico / *.png           Favicons
 ├── og_banner.jpg                 Open Graph image
 ├── README.md
+├── CLAUDE.md                     Project instructions for Claude sessions
+│
+├── .github/                      Never deployed
+│   ├── workflows/                deploy.yml · checks.yml (PR checks) · deploy-followup.yml (after deploy) · supabase-keepalive.yml
+│   ├── scripts/                  bump-sw.sh · check-live.sh · tiptap/ (editor bundle build)
+│   ├── tests/                    static-checks.mjs · Playwright specs/ · fake-supabase.js · serve.mjs (see README.md there)
+│   └── sql/                      notes_sessions.sql (run once in Supabase)
 │
 ├── Translation JSONs (deployed, fetched client-side):
 │   ├── kjv.json asv.json web.json ylt.json lsv.json lxxe.json rvr09.json darby.json
@@ -832,7 +935,7 @@ coc-website/
 
 ## Recommendations
 
-### 1 — Split handoff into two files
+### 1 — Split handoff into two files *(still open — this file is ~1 000 lines)*
 `handoff.md` is now the right length for a reference document. As the changelog grows it will become unwieldy. Consider:
 - **`handoff.md`** — Quick Reference, Architecture, Feature Status, Known Issues, Runbooks (stays current)
 - **`CHANGELOG.md`** — full session history (append-only, never needs restructuring)

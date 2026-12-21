@@ -1,0 +1,61 @@
+name: After deploy
+
+# Runs after every "Deploy to cPanel" run.
+#  • Success → check the live site serves this commit's service-worker version (catches
+#    "merged but not live"; .github/scripts/check-live.sh explains each failure in plain words),
+#    and log the headers GreenGeeks sends for a data file (the worker's daily data check relies
+#    on ETag / Last-Modified).
+#  • Failure of an automatic (push) deploy → wait, then start one full redeploy. GreenGeeks
+#    sometimes refuses SSH for a while (connection timed out on port 22). A failed manual or
+#    retried deploy is not retried again, so this cannot loop; a failure stays red and GitHub
+#    emails the person who triggered it.
+
+on:
+  workflow_run:
+    workflows: ['Deploy to cPanel']
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+env:
+  SITE: https://toddsroadcoctt.org
+
+jobs:
+  verify:
+    name: Live site matches the deploy
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          sparse-checkout: |
+            service-worker.js
+            .github/scripts/check-live.sh
+          sparse-checkout-cone-mode: false
+      # Tells apart: GitHub can't connect (often GreenGeeks' firewall), an error page, and a
+      # deploy that isn't live. Run it locally the same way: .github/scripts/check-live.sh
+      - name: Live version and its files
+        run: .github/scripts/check-live.sh "$SITE"
+      - name: Data file headers (for the worker's daily check)
+        if: always()
+        run: |
+          curl -sI --max-time 20 "$SITE/kjv.json" | grep -iE '^(HTTP|etag|last-modified|cache-control|content-length)' || true
+
+  retry:
+    name: Retry a failed deploy once
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Wait for the host to accept connections again
+        run: sleep 900
+      - name: Start a full redeploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run 'Deploy to cPanel' --repo "$GITHUB_REPOSITORY" --ref master
+          echo "Started a full redeploy of master after the failed deploy of ${{ github.event.workflow_run.head_sha }}."
