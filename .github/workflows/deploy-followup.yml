@@ -38,7 +38,7 @@ jobs:
           sparse-checkout-cone-mode: false
       # Tells apart: GitHub can't connect (often GreenGeeks' firewall), an error page, and a
       # deploy that isn't live. Run it locally the same way: .github/scripts/check-live.sh
-      - name: Compare service-worker versions
+      - name: Live version and its files
         run: .github/scripts/check-live.sh "$SITE"
       - name: Data file headers (for the worker's daily check)
         if: always()

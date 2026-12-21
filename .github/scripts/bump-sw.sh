@@ -17,5 +17,9 @@ next=$((current + 1))
 
 local_now=$(sed -n "s/.*coc-bible-v\([0-9][0-9]*\).*/\1/p" service-worker.js | head -n 1)
 sed -i.bak "s/coc-bible-v[0-9][0-9]*/coc-bible-v${next}/" service-worker.js && rm -f service-worker.js.bak
+# The reader's CSS/JS URLs carry the same number (?v=N) so browsers never mix old and new files
+for f in bible-reader.html service-worker.js; do
+  sed -i.bak -E "s#(/(css|js)/[A-Za-z0-9_.-]+\.(css|js))\?v=[0-9]+#\1?v=${next}#g" "$f" && rm -f "$f.bak"
+done
 
 echo "bump-sw: master v${current}, local was v${local_now:-?}, now v${next}"

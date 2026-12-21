@@ -32,7 +32,20 @@ for attempt in $(seq 1 "$TRIES"); do
     live=$(grep -o "coc-bible-v[0-9]*" "$body" | head -1)
     if [ "$live" = "$expected" ]; then
       echo "attempt $attempt: live site is on $expected"
-      rm -f "$body" "$body.err"; exit 0
+      rm -f "$body" "$body.err"
+      # The page's own CSS/JS (precached by the worker): a missing one would break the site
+      missing=""
+      for asset in $(sed -n "s#^ *'\(/\(css\|js\)/[^']*\)',.*#\1#p" service-worker.js); do
+        code=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$SITE$asset")
+        echo "  $asset → HTTP $code"
+        [ "$code" = "200" ] || missing="$missing $asset ($code)"
+      done
+      if [ -n "$missing" ]; then
+        annotate error "Files missing on the live site" \
+          "The new version is live but these files did not load:$missing. Pages would load without their styles or code. Run a full redeploy: Actions → Deploy to cPanel → Run workflow."
+        exit 1
+      fi
+      exit 0
     fi
     kind=version; reason="${live:-no version found}"
     echo "attempt $attempt: expected $expected, live site serves $reason"

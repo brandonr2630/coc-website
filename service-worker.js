@@ -12,13 +12,20 @@
 // CACHE is versioned and replaced on every bump. DATA_CACHE survives bumps, so offline readers
 // keep their translations after an update; changed data files are picked up by the daily check.
 
-const CACHE = 'coc-bible-v86';
+const CACHE = 'coc-bible-v87';
 const DATA_CACHE = 'coc-bible-data-v1';   // bump only if the data cache's format changes
 const META_URL = '/__sw-checked__';      // in DATA_CACHE: { url: last check time }
 
 // The page itself must cache or install fails; the rest are best-effort so one
 // missing asset (e.g. a 404 after a partial deploy) cannot block the worker.
-const REQUIRED = ['/bible-reader.html'];
+const REQUIRED = [
+  '/bible-reader.html',
+  // The reader's own styles and scripts. ?v= is the cache version (kept in step by bump-sw.sh),
+  // so each release gets new URLs and the host's ~15-day browser caching can't serve old files.
+  '/css/reader.css?v=87',
+  '/js/reader.js?v=87',
+  '/js/study.js?v=87',
+];
 
 const SHELL = [
   '/manifest.json',
