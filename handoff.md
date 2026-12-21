@@ -1,6 +1,6 @@
 # COC Website — Handoff
 
-*Last updated: 2026-12-20 · Sessions 22-24, 26-36 · SW `coc-bible-v77`*
+*Last updated: 2026-12-20 · Sessions 22-24, 26-36 · SW `coc-bible-v78`*
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
