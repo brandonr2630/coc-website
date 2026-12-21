@@ -4,7 +4,7 @@
 //   Local JSONs → cached on first fetch (cache-on-demand)
 //   External APIs (bolls.life, fonts) → network only
 
-const CACHE = 'coc-bible-v81';
+const CACHE = 'coc-bible-v82';
 
 // The page itself must cache or install fails; the rest are best-effort so one
 // missing asset (e.g. a 404 after a partial deploy) cannot block the worker.
@@ -18,6 +18,7 @@ const SHELL = [
   '/favicon.ico',
   '/favicon-32x32.png',
   '/favicon-16x16.png',
+  '/tiptap-3.35.3.min.js', // notes editor (loaded on first open of Notes)
 ];
 
 // Never cache — requires live network
