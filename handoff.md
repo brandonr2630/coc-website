@@ -1,6 +1,6 @@
 # COC Website — Handoff
 
-*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v79`*
+*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v81`*
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v79`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v81`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -252,8 +252,8 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 | 🟡 LOW | Accessibility: dialog roles, labelled close buttons, `aria-expanded` on dropdowns, Escape handling, keyboard-operable verse numbers, focus ring, reduced motion done (#97). **Still open:** focus trapping/return in dialogs, screen-reader testing, ARIA on search results and highlight rows | Screen-reader users partly served | 2–3 h | Partly fixed |
 | ~~🟡 LOW~~ | ~~Google OAuth app in "testing" mode~~ | — | — | **Fixed 2026-10-18** — app published |
 | ~~🔴 HIGH~~ | ~~Service worker cached Supabase responses~~ | — | — | **Fixed session 36 (v79)** — highlights vanished after reload; see session 36 |
-| 🟠 MEDIUM | Highlight save/load ignore Supabase errors (`setHighlight`, `loadHighlights`) | A failed save or load looks like success; hid the session 36 bug | 1 h | Open |
-| 🟡 LOW | `signOut()` signs in anonymously, then the 1 s fallback in `initAuth` can create a second anonymous user | Orphan anonymous users pile up in Supabase | 1 h | Open |
+| ~~🟠 MEDIUM~~ | ~~Highlight save/load ignore Supabase errors~~ | — | — | **Fixed session 36 (v80)** |
+| ~~🟡 LOW~~ | ~~`signOut()` could create two anonymous users~~ | — | — | **Fixed session 36 (v80)** |
 | 🟡 LOW | Google consent screen shows `buiimjkexunoowtxwrld.supabase.co`, not `toddsroadcoctt.org` | Cosmetic; may look odd to members | Supabase custom domain (paid add-on) | Open |
 
 ---
@@ -322,6 +322,21 @@ Reported: in Study > Commentary only Tyndale loaded; Adam Clarke, Matthew Henry 
 
 ---
 
+### Session 36b — 2026-12-21 · Tags reachable from every picker, and visible while reading
+
+**SW v80 → v81**
+
+Owner couldn't find "Add tag": the Tags section only showed in the single-verse picker (right-click a verse number / long-press a verse). The usual route — click verse number → **Highlight** in the selection bar — opened multi-verse mode, which hid it even with one verse selected. Tags were also only visible inside My Highlights.
+
+- **Picker.** One selected verse → identical to right-click (current colour, tags). Several → Tags section labelled "Tags · all N verses": shows the tags all of them share, adding applies to every verse (unhighlighted ones get yellow), × removes from all. The multi-verse picker now stays open after a colour pick so you can tag next; closing it clears the selection. Selected verses are captured on open (`hlPickerBulkVerses`).
+- **Reading view.** `renderVerseTagChips` (called from `applyHighlightsToPage`) adds `#tag` chips after a tagged verse, outside `.verse-text` so copy/share text is unchanged; hidden in print. Tapping one → `openHighlightsPanel({ tag })`, which resets book/colour filters and shows every verse with that tag.
+- **My Highlights.** Tag filter chips show counts; tags on each row are buttons that filter by that tag; a filter for a tag that no longer exists resets to All.
+- **Bug fixed on the way.** Removing a tag with × closed the picker (re-rendered button no longer "inside" it); the outside-click check now uses `composedPath()`.
+- **Not done / ideas:** tags aren't shown in parallel or interlinear views (highlights aren't either); no rename/merge of tags; no setting to hide inline chips if someone finds them cluttered.
+- Tested headless (desktop width): single via selection, bulk add/remove/colour, inline chip → filtered panel, copy text excludes tags, persistence after reload. Not tested on a phone.
+
+---
+
 ### Session 36 — 2026-12-21 · Highlights missing after Google sign-in
 
 **SW v78 → v79** · branch `claude/peaceful-albattani-7dqt6u`
@@ -333,6 +348,15 @@ After the move to `coc-bible-project` (PR #126), Google sign-in worked and highl
 - **Fix.** `\.supabase\.co/` added to `NETWORK_ONLY`; version bump clears stale entries. Reproduced with the v78 worker in headless Chromium (highlight saved, gone after reload) and confirmed fixed with v79.
 - **Config checked on the way.** Church project: Site URL `https://toddsroadcoctt.org`; Redirect URLs `https://toddsroadcoctt.org/**` and `https://www.toddsroadcoctt.org/**` (missing redirect entries sent sign-ins to the landing page, where the code is never exchanged). Google accepts the new callback `https://buiimjkexunoowtxwrld.supabase.co/auth/v1/callback`.
 - **Rule going forward:** any new external API must be added to `NETWORK_ONLY` unless its responses are public and user-independent.
+
+**Follow-up (v80) — silent errors and duplicate anonymous users.**
+- `reportHighlightError` shows one toast per 4 s burst (offline-aware) and logs `[highlights] … failed` to the console. Covers load, save, delete, tag update and "no session" (previously the highlight lived only in memory and vanished on reload).
+- A rejected save rolls the verse back to its previous state, unless it was changed again in the meantime.
+- `loadHighlights` ignores a response superseded by a newer load or a different user.
+- Writes to the same verse are queued (`hlQueueWrite`). Adding a tag to an unhighlighted verse used to send the insert and the tag update in parallel; the update often matched no row and the tag was lost. Tag updates now `.select()` and treat zero rows as a failure.
+- `ensureAnonSession()` is the only place that creates anonymous users: one shared in-flight promise, and it re-checks for a session first. On a slow connection `signOut()` plus the 1 s fallback used to create two.
+- Tested headless, old vs new: sign-out with 1.8 s signup latency created 2 users → 1; a 500 on save left the highlight showing with no message → rolled back with a toast; tag on an unhighlighted verse lost after reload → kept.
+- Tag changes are still not rolled back on failure (callers mutate `entry.tags` before saving); the toast plus a reload shows the stored state.
 
 ---
 
