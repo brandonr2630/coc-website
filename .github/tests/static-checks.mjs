@@ -1,7 +1,7 @@
 // Fast checks for every PR (no browser). Run from .github/tests: `npm run static`.
 // Exits non-zero on any failure; in GitHub Actions failures also appear as file annotations.
 //
-//  1. Inline scripts in the HTML pages parse, use no undefined names and don't declare the same
+//  1. The scripts of each HTML page (inline and local <script src> files) parse, use no undefined names and don't declare the same
 //     function twice. The scripts of one page share a global scope in the browser, so they are
 //     checked as one program, each at its original line number.
 //  2. Every inline handler (onclick="…" etc.) only calls things that exist.
@@ -58,24 +58,42 @@ const decode = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&l
 // ── 1–2. HTML pages ──
 function checkPage(file) {
   const html = read(file);
-  const lines = html.split('\n').length;
-  const program = new Array(lines).fill('');
-  let scripts = 0, handlers = 0;
   const lineOf = idx => html.slice(0, idx).split('\n').length;
-
-  // Inline scripts, placed on their own lines so line numbers match the HTML file
+  // The page's scripts in document order: inline ones (at their HTML line) and local <script src>
+  // files (from line 1). CDN libraries are skipped. They all share one global scope in the browser.
+  const segments = [];
+  let inline = 0, external = 0, handlers = 0;
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const attrs = m[1];
-    if (/\bsrc\s*=/.test(attrs)) continue;
     const start = lineOf(m.index + m[0].indexOf('>') + 1);
+    const src = (attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/) || [])[1];
+    if (src) {
+      if (/^(https?:)?\/\//.test(src)) continue;
+      const local = src.replace(/^\//, '').replace(/[?#].*$/, '');
+      if (!existsSync(resolve(ROOT, local))) { fail(file, lineOf(m.index), `<script src="${src}"> points to a missing file`); continue; }
+      segments.push({ file: local, line: 1, text: read(local) });
+      external++;
+      continue;
+    }
     if (/type\s*=\s*["']application\/(ld\+)?json["']/i.test(attrs)) {
       try { JSON.parse(m[2]); } catch (e) { fail(file, start, 'Invalid JSON in <script>: ' + e.message); }
       continue;
     }
     if (/type\s*=\s*["']module["']/i.test(attrs)) { fail(file, start, 'Module scripts are not covered by these checks yet'); continue; }
-    m[2].split('\n').forEach((l, i) => { program[start - 1 + i] = (program[start - 1 + i] ? program[start - 1 + i] + ' ' : '') + l; });
-    scripts++;
+    segments.push({ file, line: start, text: m[2] });
+    inline++;
   }
+  // Local stylesheets must exist too
+  for (const m of html.matchAll(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi)) {
+    const href = (m[0].match(/href=["']([^"']+)["']/) || [])[1];
+    if (!href || /^(https?:)?\/\//.test(href)) continue;
+    const local = href.replace(/^\//, '').replace(/[?#].*$/, '');
+    if (!existsSync(resolve(ROOT, local))) fail(file, lineOf(m.index), `<link href="${href}"> points to a missing file`);
+  }
+  // One program; `where` maps each of its lines back to [file, line]
+  const where = [];
+  segments.forEach(sg => sg.text.split('\n').forEach((_, i) => where.push([sg.file, sg.line + i])));
+  const program = segments.map(sg => sg.text).join('\n');
   // Inline handlers (outside <script>): wrap each as a function so `event` and `this` are defined
   const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, m => m.replace(/[^\n]/g, ' '));
   const extra = [];
@@ -83,26 +101,28 @@ function checkPage(file) {
     extra.push(`/* ${m[1]} @${lineOf(m.index)} */ (function (event) { ${decode(m[2]).replace(/\n/g, " ")} });`);
     handlers++;
   }
-  // Handlers go after the page so their names resolve against every script; map lines back
-  const handlerStart = program.length;
-  const source = program.join('\n') + '\n' + extra.join('\n');
+  // Handlers go after the scripts so their names resolve against every script
+  const handlerStart = where.length;
+  const source = program + '\n' + extra.join('\n');
   // Functions published as `window.name = …` are globals too
-  const published = Object.fromEntries([...program.join('\n').matchAll(/\bwindow\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map(m => [m[1], 'writable']));
+  const published = Object.fromEntries([...program.matchAll(/\bwindow\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map(m => [m[1], 'writable']));
   const messages = linter.verify(source, [{
     languageOptions: { ecmaVersion: 'latest', sourceType: 'script', globals: { ...globals.browser, ...LIBRARY_GLOBALS, ...published } },
     rules: RULES,
   }], { filename: file.endsWith('.js') ? file : file + '.js' });
   for (const msg of messages) {
+    const text = msg.message + (msg.ruleId ? ` (${msg.ruleId})` : '');
     if (msg.line > handlerStart) {
       const src = extra[msg.line - handlerStart - 1] || '';
       const at = (src.match(/@(\d+)/) || [])[1];
       const attr = (src.match(/\/\* (on[a-z]+)/) || [])[1];
-      fail(file, at ? +at : null, `Inline ${attr || 'handler'}: ${msg.message}${msg.ruleId ? ` (${msg.ruleId})` : ''}`);
+      fail(file, at ? +at : null, `Inline ${attr || 'handler'}: ${text}`);
     } else {
-      fail(file, msg.line, msg.message + (msg.ruleId ? ` (${msg.ruleId})` : ''));
+      const [f, l] = where[msg.line - 1] || [file, null];
+      fail(f, l, text);
     }
   }
-  console.log(`  ${file}: ${scripts} inline scripts, ${handlers} inline handlers`);
+  console.log(`  ${file}: ${inline} inline + ${external} local script files, ${handlers} inline handlers`);
 }
 
 console.log('Scripts');
@@ -124,16 +144,28 @@ console.log(`  ${jsonOk}/${jsonFiles.length} tracked JSON files parse`);
 console.log('Referenced files');
 const sw = read('service-worker.js');
 const listed = [...sw.matchAll(/const (?:REQUIRED|SHELL)\s*=\s*\[([\s\S]*?)\]/g)]
-  .flatMap(m => [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]));
+  .flatMap(m => [...m[1].replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)].map(x => x[1]));   // comments ignored
 const reader = read('bible-reader.html');
-const tiptap = (reader.match(/const TIPTAP_SRC\s*=\s*'([^']+)'/) || [])[1];
-if (!tiptap) fail('bible-reader.html', null, 'TIPTAP_SRC not found');
+// The reader page plus its local script files (where TIPTAP_SRC lives)
+const readerCode = reader + [...reader.matchAll(/<script\b[^>]*\bsrc="\/(js\/[^"?]+)/g)].map(m => '\n' + read(m[1])).join('');
+const tiptap = (readerCode.match(/const TIPTAP_SRC\s*=\s*'([^']+)'/) || [])[1];
+if (!tiptap) fail('js/study.js', null, 'TIPTAP_SRC not found');
 const tracked = new Set(git('ls-files').split('\n'));
 for (const p of [...listed, tiptap].filter(Boolean)) {
-  const f = p.replace(/^\//, '');
+  const f = p.replace(/^\//, '').replace(/[?#].*$/, '');
   if (!tracked.has(f)) fail('service-worker.js', null, `${p} is loaded by name but is not a tracked file`);
 }
 console.log(`  ${listed.length} precached + editor bundle checked`);
+// The reader's CSS/JS URLs carry the cache version (?v=N): all must match it, or browsers could mix releases
+const swVersion = (sw.match(/coc-bible-v(\d+)/) || [])[1];
+for (const [f, text] of [['bible-reader.html', reader], ['service-worker.js', sw]]) {
+  for (const m of text.matchAll(/\/(?:css|js)\/[\w.-]+\.(?:css|js)\?v=(\d+)/g)) {
+    if (m[1] !== swVersion) fail(f, text.slice(0, m.index).split('\n').length, `${m[0]} does not match the cache version v${swVersion}. Run .github/scripts/bump-sw.sh`);
+  }
+}
+for (const m of reader.matchAll(/(?:href|src)="(\/(?:css|js)\/[^"]+)"/g)) {
+  if (!listed.includes(m[1])) fail('service-worker.js', null, `${m[1]} is loaded by the reader but not precached (add it to REQUIRED), so the reader would break offline`);
+}
 
 // ── 6. Service-worker version bump ──
 console.log('Service-worker version');

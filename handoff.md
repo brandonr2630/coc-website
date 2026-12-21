@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v86`** (data in `coc-bible-data-v1`, kept across bumps) |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v87`** (data in `coc-bible-data-v1`, kept across bumps) |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -305,6 +305,20 @@ Then in `bible-reader.html`:
 ## Sessions
 
 Sessions are listed newest-first. Each entry captures what shipped; root-cause detail lives in git commit messages and PR descriptions.
+
+---
+
+### Session 37a — 2026-12-21 · Reader CSS and JS moved into files (module split, stage 1)
+
+**SW v86 → v87**
+
+First stage of splitting the reader. **Moved, not rewritten:** the page's `<style>` (144 KB) → `css/reader.css`; the main inline script (314 KB) → `js/reader.js`; the second (71 KB) → `js/study.js`. Each is loaded exactly where its block was, so run order and globals are unchanged. Rebuilding the page from the files reproduces `master` exactly (only the indentation of two closing tags differed). `bible-reader.html` 580 KB → 51 KB. The head theme script and the service-worker registration stay inline (the first must run before paint).
+
+- **`?v=<cache version>`** on the three URLs (host caches files ~15 days); `bump-sw.sh` updates them with the version; they are in the worker's `REQUIRED` precache (the reader can't run offline without them).
+- **Static checks** now follow local `<script src>` files (one program, errors reported at `js/reader.js:NNN`), check local stylesheets/scripts exist, every `?v=` equals the cache version, and every reader CSS/JS URL is precached; comments in the precache list are ignored.
+- **`check-live.sh`** also fetches each precached CSS/JS file after a deploy and fails with "Files missing on the live site" if one doesn't load (a missing file would break the site, not just leave it old).
+- Full suite 26/26 incl. offline.
+- **Next stages:** split `js/reader.js` by feature into ES modules with explicit imports/exports (inline handlers need `window.` exports or delegated listeners), a panel manager replacing per-panel margins and the tabs observer/wrapping, then the same for `js/study.js`.
 
 ---
 
