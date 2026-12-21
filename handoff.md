@@ -1,6 +1,6 @@
 # COC Website — Handoff
 
-*Last updated: 2026-12-20 · Sessions 22-24, 26-36 · SW `coc-bible-v78`*
+*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v79`*
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v77`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v79`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -251,6 +251,10 @@ From `seven1m/open-bibles` (all public domain, converter at `SCRIPTS/zefania-to-
 | ~~🟡 LOW~~ | ~~NKJV word search disabled~~ | — | — | **Fixed (#121)** — code read `data.verses`, bolls returns `results` (128/page). Residual risk: bolls.life 429 rate limit on heavy searches |
 | 🟡 LOW | Accessibility: dialog roles, labelled close buttons, `aria-expanded` on dropdowns, Escape handling, keyboard-operable verse numbers, focus ring, reduced motion done (#97). **Still open:** focus trapping/return in dialogs, screen-reader testing, ARIA on search results and highlight rows | Screen-reader users partly served | 2–3 h | Partly fixed |
 | ~~🟡 LOW~~ | ~~Google OAuth app in "testing" mode~~ | — | — | **Fixed 2026-10-18** — app published |
+| ~~🔴 HIGH~~ | ~~Service worker cached Supabase responses~~ | — | — | **Fixed session 36 (v79)** — highlights vanished after reload; see session 36 |
+| 🟠 MEDIUM | Highlight save/load ignore Supabase errors (`setHighlight`, `loadHighlights`) | A failed save or load looks like success; hid the session 36 bug | 1 h | Open |
+| 🟡 LOW | `signOut()` signs in anonymously, then the 1 s fallback in `initAuth` can create a second anonymous user | Orphan anonymous users pile up in Supabase | 1 h | Open |
+| 🟡 LOW | Google consent screen shows `buiimjkexunoowtxwrld.supabase.co`, not `toddsroadcoctt.org` | Cosmetic; may look odd to members | Supabase custom domain (paid add-on) | Open |
 
 ---
 
@@ -304,7 +308,7 @@ Sessions are listed newest-first. Each entry captures what shipped; root-cause d
 
 ---
 
-### Session 36 — 2026-11-08 · Local commentaries failed to fetch on phones
+### Session 37 — 2026-11-08 (logged late; work predates Session 36) · Local commentaries failed to fetch on phones
 
 **SW v75 → v76** (shipped before #125; master is now v77) · PR #123
 
@@ -315,6 +319,20 @@ Reported: in Study > Commentary only Tyndale loaded; Adam Clarke, Matthew Henry 
 - **Fix:** `NETWORK_ONLY` in `service-worker.js` now also matches `/(adam-clarke|matthew-henry|jamieson-fausset-brown).json`, so the browser HTTP cache handles them. `loadCommentaryChapter` retries the download 3 times and throws a clearer message. Offline use of those three commentaries is no longer provided by the worker cache.
 - **To verify:** after deploy, reload the reader once or twice on a phone (new worker must activate), then open each of the three commentaries. If it still fails, get the Network tab status for the JSON on that device before touching code.
 - **Seen in passing, not investigated:** live page logs a 404 for `/COC_Logo_2026.png` and a failed `supabase.co/auth/v1/signup` request.
+
+---
+
+### Session 36 — 2026-12-21 · Highlights missing after Google sign-in
+
+**SW v78 → v79** · branch `claude/peaceful-albattani-7dqt6u`
+
+After the move to `coc-bible-project` (PR #126), Google sign-in worked and highlights saved (rows visible in Table Editor under the right `user_id`), but they never reappeared after reloading or signing back in.
+
+- **Root cause.** The service worker's cache-first branch caught **every** request not in `NETWORK_ONLY`, including Supabase REST and auth calls. The first `GET /rest/v1/highlights?select=…` (an empty list) was stored in Cache Storage and replayed on every load. Cache Storage ignores the `Authorization` header, so the cached answer was also served regardless of who was signed in (privacy risk on shared devices). Console queries with a different `select=` returned the real rows, which is what gave it away; Firefox showed the reader's request at 0 ms.
+- **Why it surfaced now.** The new project URL meant a fresh cache entry, first filled while the user had no highlights. The bug predates the move; it likely made highlights intermittent before too, masked by frequent SW bumps clearing the cache.
+- **Fix.** `\.supabase\.co/` added to `NETWORK_ONLY`; version bump clears stale entries. Reproduced with the v78 worker in headless Chromium (highlight saved, gone after reload) and confirmed fixed with v79.
+- **Config checked on the way.** Church project: Site URL `https://toddsroadcoctt.org`; Redirect URLs `https://toddsroadcoctt.org/**` and `https://www.toddsroadcoctt.org/**` (missing redirect entries sent sign-ins to the landing page, where the code is never exchanged). Google accepts the new callback `https://buiimjkexunoowtxwrld.supabase.co/auth/v1/callback`.
+- **Rule going forward:** any new external API must be added to `NETWORK_ONLY` unless its responses are public and user-independent.
 
 ---
 
