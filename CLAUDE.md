@@ -7,7 +7,7 @@ Live URL: `https://toddsroadcoctt.org` · Repo: `brandonr2630/coc-website`
 Static HTML/CSS/JS church site. No build system or bundler — files deployed as-is.
 
 - **`index.html`** — main site page
-- **`bible-reader.html`** (~8500 lines) — entire Bible reader app (inline CSS + JS)
+- **`bible-reader.html`** (~9 900 lines) — entire Bible reader app (inline CSS + JS)
 - **`service-worker.js`** — PWA offline; network-first for pages/`service-worker.js`, cache-first for JSON data; network-only for `bolls.life` and Google Fonts. Current `CACHE` name: see `service-worker.js` line 7. **Always read the current version from `origin/master`, never the local file** (another PR may have already bumped it):
   ```bash
   .github/scripts/bump-sw.sh
@@ -28,6 +28,10 @@ Static HTML/CSS/JS church site. No build system or bundler — files deployed as
 ## Deployment
 
 Push to `master` auto-deploys via GitHub Actions → reusable workflow in `brandonr2630/projects` → SSH/rsync to GreenGeeks (only files changed in the push are uploaded; `handoff.md`, `CLAUDE.md` and `.github/` are never deployed). Deploy dir: `/home/terranre/public_html/toddsroadcoctt`. Manual full redeploy (use if a file is missing live): Actions → Deploy to cPanel → Run workflow.
+
+## Checks
+
+Every PR runs `.github/workflows/checks.yml`: static checks (undefined names, duplicate functions, broken inline handlers, invalid JSON, missing precached files, **missing service-worker bump**) and Playwright smoke tests against a fake Supabase. Run them before pushing, from `.github/tests`: `npm ci && npx playwright install chromium && BASE_REF=origin/master npm test`. Add a test with each bug fix. See `.github/tests/README.md`.
 
 ## Conventions
 

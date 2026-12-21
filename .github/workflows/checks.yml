@@ -1,0 +1,66 @@
+name: Checks
+
+# Runs on every pull request. Two jobs so each shows its own status on the PR:
+#   static — scripts parse, no undefined names or duplicate functions, inline handlers resolve,
+#            JSON is valid, precached files exist, service-worker version bumped (seconds)
+#   smoke  — Playwright in Chromium against a local copy of the site and a fake Supabase (~1 min)
+# The checks live in .github/tests (never deployed). Run them locally from that folder:
+#   npm ci && npx playwright install chromium && npm test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: .github/tests
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0          # the version-bump check compares with the base branch
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/tests/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node static-checks.mjs
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'master' }}
+
+  smoke:
+    name: Smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/tests/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+        env:
+          CI: 'true'
+      - name: Keep the failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-results
+          path: .github/tests/test-results/
+          retention-days: 7
