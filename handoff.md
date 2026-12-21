@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v80`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v81`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -308,6 +308,21 @@ Sessions are listed newest-first. Each entry captures what shipped; root-cause d
 
 ---
 
+### Session 36b — 2026-12-21 · Tags reachable from every picker, and visible while reading
+
+**SW v80 → v81**
+
+Owner couldn't find "Add tag": the Tags section only showed in the single-verse picker (right-click a verse number / long-press a verse). The usual route — click verse number → **Highlight** in the selection bar — opened multi-verse mode, which hid it even with one verse selected. Tags were also only visible inside My Highlights.
+
+- **Picker.** One selected verse → identical to right-click (current colour, tags). Several → Tags section labelled "Tags · all N verses": shows the tags all of them share, adding applies to every verse (unhighlighted ones get yellow), × removes from all. The multi-verse picker now stays open after a colour pick so you can tag next; closing it clears the selection. Selected verses are captured on open (`hlPickerBulkVerses`).
+- **Reading view.** `renderVerseTagChips` (called from `applyHighlightsToPage`) adds `#tag` chips after a tagged verse, outside `.verse-text` so copy/share text is unchanged; hidden in print. Tapping one → `openHighlightsPanel({ tag })`, which resets book/colour filters and shows every verse with that tag.
+- **My Highlights.** Tag filter chips show counts; tags on each row are buttons that filter by that tag; a filter for a tag that no longer exists resets to All.
+- **Bug fixed on the way.** Removing a tag with × closed the picker (re-rendered button no longer "inside" it); the outside-click check now uses `composedPath()`.
+- **Not done / ideas:** tags aren't shown in parallel or interlinear views (highlights aren't either); no rename/merge of tags; no setting to hide inline chips if someone finds them cluttered.
+- Tested headless (desktop width): single via selection, bulk add/remove/colour, inline chip → filtered panel, copy text excludes tags, persistence after reload. Not tested on a phone.
+
+---
+
 ### Session 36 — 2026-12-21 · Highlights missing after Google sign-in
 
 **SW v78 → v79** · branch `claude/peaceful-albattani-7dqt6u`
@@ -327,7 +342,7 @@ After the move to `coc-bible-project` (PR #126), Google sign-in worked and highl
 - Writes to the same verse are queued (`hlQueueWrite`). Adding a tag to an unhighlighted verse used to send the insert and the tag update in parallel; the update often matched no row and the tag was lost. Tag updates now `.select()` and treat zero rows as a failure.
 - `ensureAnonSession()` is the only place that creates anonymous users: one shared in-flight promise, and it re-checks for a session first. On a slow connection `signOut()` plus the 1 s fallback used to create two.
 - Tested headless, old vs new: sign-out with 1.8 s signup latency created 2 users → 1; a 500 on save left the highlight showing with no message → rolled back with a toast; tag on an unhighlighted verse lost after reload → kept.
-- Still tag changes are not rolled back on failure (callers mutate `entry.tags` before saving); the toast plus a reload shows the stored state.
+- Tag changes are still not rolled back on failure (callers mutate `entry.tags` before saving); the toast plus a reload shows the stored state.
 
 ---
 
