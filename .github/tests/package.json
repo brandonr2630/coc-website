@@ -1,0 +1,18 @@
+{
+  "name": "coc-website-checks",
+  "private": true,
+  "description": "PR checks for the COC website. Lives under .github/ so it is never deployed.",
+  "type": "module",
+  "scripts": {
+    "static": "node static-checks.mjs",
+    "smoke": "playwright test",
+    "test": "node static-checks.mjs && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@supabase/supabase-js": "^2.118.0",
+    "docx": "^8.5.0",
+    "eslint": "10.17.0",
+    "globals": "17.15.0"
+  }
+}
