@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v83`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v84`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -305,6 +305,19 @@ Then in `bible-reader.html`:
 ## Sessions
 
 Sessions are listed newest-first. Each entry captures what shipped; root-cause detail lives in git commit messages and PR descriptions.
+
+---
+
+### Session 36f — 2026-12-21 · Highlights kept across sign-in
+
+**SW v83 → v84**
+
+Everyone starts as an anonymous Supabase user; signing in switches to a different user, so highlights made before signing in were silently left behind.
+
+- **Carry-over, not `linkIdentity`.** `linkIdentity` needs "manual linking" enabled in the dashboard and fails when the Google account already has a user (the common case for returning members). Instead `stashAnonHighlights()` copies the anonymous user's highlights to `localStorage` (`coc_hl_carry`) just before `signInWithGoogle` / `doSignIn` (Google leaves the page), and `carryOverHighlights(user)` upserts them into the signed-in account with `ignoreDuplicates` — **the account's own row wins on the same verse** — then reloads highlights and toasts "Kept N highlights from before you signed in". A failed upsert keeps the copy for the next sign-in; copies older than 24 h or from the same user are dropped. Runs in a `setTimeout` outside `onAuthStateChange` (awaiting Supabase inside that callback can deadlock).
+- **First-highlight prompt** (`#signin-nudge`): the first successful highlight by an anonymous user shows "Highlight saved on this device. Sign in to keep your highlights on all your devices. [Sign in] ✕" once (`coc_signin_nudged`), hides after 12 s.
+- **Tests** (`specs/signin.spec.js`): carry-over with an existing account row on the same verse (account wins, no duplicates after reload), Google path stores the copy, prompt shows once. The fake Supabase now supports password sign-in (`addAccount`, password `correct horse`) and `resolution=ignore-duplicates`. Verified the carry-over test fails with the stash removed. The static check's version-bump test now also sees uncommitted changes locally.
+- **Left as is:** the old anonymous users and their rows stay in Supabase (harmless; a periodic clean-up of anonymous users older than N days is a possible follow-up, Supabase dashboard → Authentication → Users or a scheduled SQL job). Notes are per device anyway until notes sync.
 
 ---
 
