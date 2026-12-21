@@ -1,6 +1,6 @@
 # COC Website — Handoff
 
-*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v83`*
+*Last updated: 2026-12-20 · Sessions 22-24, 26-37 · SW `coc-bible-v84`*
 
 > 📝 **2026-12-20 repair:** PR #119 (`1c09aba`) cut this file off mid-sentence and deleted the Session 33 entry. Session 32 was completed from commit messages, Session 33 restored from the previous version, Session 34 and the unnumbered fixes (#120, #121, #123) rebuilt from commit messages and the code. Detail that only lived in the lost text (test notes for 32-34) could not be recovered.
 
@@ -16,7 +16,7 @@
 | Bible reader | `https://toddsroadcoctt.org/bible-reader.html` |
 | GitHub repo | `brandonr2630/coc-website` |
 | Deploy | Push to `master` via PR → GitHub Actions → reusable workflow in `brandonr2630/projects` → **SSH/rsync** to GreenGeeks (changed files only; `handoff.md`, `CLAUDE.md`, `.github/` are never deployed). Deploy dir `/home/terranre/public_html/toddsroadcoctt` |
-| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v83`** |
+| Service worker | `service-worker.js` line 7 · **current: `coc-bible-v84`** |
 | Supabase project | `coc-bible-project` · ID `buiimjkexunoowtxwrld` · church-owned account (moved 2026-12-20). Old: `COC Website` · `bxdenfhpmbsxvaqoxyei` in the Terran Group org — paused, retired |
 | GreenGeeks secrets | `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_PORT`, `CPANEL_USER` (`terranre`). The old Fileman-API secrets (`CPANEL_API_TOKEN`, `CPANEL_HOST`) are no longer used — the WAF blocked that API. |
 | Google OAuth | Cloud project `coc-website` · Client `Web client 1` · flow: **PKCE** · **published to production 2026-10-18** (no longer in testing mode) |
@@ -308,17 +308,16 @@ Sessions are listed newest-first. Each entry captures what shipped; root-cause d
 
 ---
 
-### Session 37 — 2026-11-08 (logged late; work predates Session 36) · Local commentaries failed to fetch on phones
+### Session 36f — 2026-12-21 · Highlights kept across sign-in
 
-**SW v75 → v76** (shipped before #125; master is now v77) · PR #123
+**SW v83 → v84**
 
-Reported: in Study > Commentary only Tyndale loaded; Adam Clarke, Matthew Henry and JFB showed "Failed to fetch" on a phone.
+Everyone starts as an anonymous Supabase user; signing in switches to a different user, so highlights made before signing in were silently left behind.
 
-- **Not reproducible on desktop.** On the live site with the worker active, all three JSONs fetch fine (200, `application/json`, 12.4 / 31.4 / 9.4 MB, 1-3 s), so the files and deploy were not the problem.
-- **Suspected cause (unconfirmed on a phone):** the worker's cache-first path streamed the 9-31 MB files into Cache Storage. On mobile a dropped connection or storage quota fails that, and the `.catch` returns `undefined` for non-navigation requests, which the page sees as a bare `Failed to fetch`. Tyndale/Gill/Keil-Delitzsch are cross-origin helloao calls the worker never touches.
-- **Fix:** `NETWORK_ONLY` in `service-worker.js` now also matches `/(adam-clarke|matthew-henry|jamieson-fausset-brown).json`, so the browser HTTP cache handles them. `loadCommentaryChapter` retries the download 3 times and throws a clearer message. Offline use of those three commentaries is no longer provided by the worker cache.
-- **To verify:** after deploy, reload the reader once or twice on a phone (new worker must activate), then open each of the three commentaries. If it still fails, get the Network tab status for the JSON on that device before touching code.
-- **Seen in passing, not investigated:** live page logs a 404 for `/COC_Logo_2026.png` and a failed `supabase.co/auth/v1/signup` request.
+- **Carry-over, not `linkIdentity`.** `linkIdentity` needs "manual linking" enabled in the dashboard and fails when the Google account already has a user (the common case for returning members). Instead `stashAnonHighlights()` copies the anonymous user's highlights to `localStorage` (`coc_hl_carry`) just before `signInWithGoogle` / `doSignIn` (Google leaves the page), and `carryOverHighlights(user)` upserts them into the signed-in account with `ignoreDuplicates` — **the account's own row wins on the same verse** — then reloads highlights and toasts "Kept N highlights from before you signed in". A failed upsert keeps the copy for the next sign-in; copies older than 24 h or from the same user are dropped. Runs in a `setTimeout` outside `onAuthStateChange` (awaiting Supabase inside that callback can deadlock).
+- **First-highlight prompt** (`#signin-nudge`): the first successful highlight by an anonymous user shows "Highlight saved on this device. Sign in to keep your highlights on all your devices. [Sign in] ✕" once (`coc_signin_nudged`), hides after 12 s.
+- **Tests** (`specs/signin.spec.js`): carry-over with an existing account row on the same verse (account wins, no duplicates after reload), Google path stores the copy, prompt shows once. The fake Supabase now supports password sign-in (`addAccount`, password `correct horse`) and `resolution=ignore-duplicates`. Verified the carry-over test fails with the stash removed. The static check's version-bump test now also sees uncommitted changes locally.
+- **Left as is:** the old anonymous users and their rows stay in Supabase (harmless; a periodic clean-up of anonymous users older than N days is a possible follow-up, Supabase dashboard → Authentication → Users or a scheduled SQL job). Notes are per device anyway until notes sync.
 
 ---
 
@@ -403,6 +402,20 @@ After the move to `coc-bible-project` (PR #126), Google sign-in worked and highl
 - `ensureAnonSession()` is the only place that creates anonymous users: one shared in-flight promise, and it re-checks for a session first. On a slow connection `signOut()` plus the 1 s fallback used to create two.
 - Tested headless, old vs new: sign-out with 1.8 s signup latency created 2 users → 1; a 500 on save left the highlight showing with no message → rolled back with a toast; tag on an unhighlighted verse lost after reload → kept.
 - Tag changes are still not rolled back on failure (callers mutate `entry.tags` before saving); the toast plus a reload shows the stored state.
+
+---
+
+### Session 37 — 2026-11-08 (logged late; work predates Session 36) · Local commentaries failed to fetch on phones
+
+**SW v75 → v76** (shipped before #125; master is now v77) · PR #123
+
+Reported: in Study > Commentary only Tyndale loaded; Adam Clarke, Matthew Henry and JFB showed "Failed to fetch" on a phone.
+
+- **Not reproducible on desktop.** On the live site with the worker active, all three JSONs fetch fine (200, `application/json`, 12.4 / 31.4 / 9.4 MB, 1-3 s), so the files and deploy were not the problem.
+- **Suspected cause (unconfirmed on a phone):** the worker's cache-first path streamed the 9-31 MB files into Cache Storage. On mobile a dropped connection or storage quota fails that, and the `.catch` returns `undefined` for non-navigation requests, which the page sees as a bare `Failed to fetch`. Tyndale/Gill/Keil-Delitzsch are cross-origin helloao calls the worker never touches.
+- **Fix:** `NETWORK_ONLY` in `service-worker.js` now also matches `/(adam-clarke|matthew-henry|jamieson-fausset-brown).json`, so the browser HTTP cache handles them. `loadCommentaryChapter` retries the download 3 times and throws a clearer message. Offline use of those three commentaries is no longer provided by the worker cache.
+- **To verify:** after deploy, reload the reader once or twice on a phone (new worker must activate), then open each of the three commentaries. If it still fails, get the Network tab status for the JSON on that device before touching code.
+- **Seen in passing, not investigated:** live page logs a 404 for `/COC_Logo_2026.png` and a failed `supabase.co/auth/v1/signup` request.
 
 ---
 

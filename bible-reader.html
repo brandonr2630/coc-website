@@ -3367,6 +3367,23 @@
     opacity: 1; transform: translateX(-50%) translateY(0);
   }
 
+  /* ── First-highlight sign-in prompt ── */
+  .signin-nudge {
+    position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 9998;
+    display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px));
+    background: var(--white); color: var(--charcoal); border: 1.5px solid var(--green); border-radius: 14px;
+    padding: 10px 10px 10px 16px; box-shadow: 0 6px 24px rgba(0,0,0,0.15);
+    font: 600 0.84rem/1.4 'Nunito', sans-serif;
+  }
+  .signin-nudge[hidden] { display: none; }
+  .signin-nudge-btn {
+    flex-shrink: 0; background: var(--green); color: #fff; border: none; border-radius: 20px;
+    padding: 7px 16px; font: 800 0.8rem 'Nunito', sans-serif; cursor: pointer;
+  }
+  .signin-nudge-btn:hover { background: var(--green-dark); }
+  .signin-nudge-x { flex-shrink: 0; background: none; border: none; color: var(--charcoal-light); cursor: pointer; font-size: 0.9rem; padding: 4px 6px; }
+  body.notes-split .signin-nudge, body.notes-split #auth-toast { left: calc((100vw - var(--notes-w)) / 2); }
+
   /* ── Privacy / terms links ── */
   .auth-legal { font-size: 0.74rem; color: var(--muted, #888); text-align: center; margin: 14px 0 0; line-height: 1.5; }
   .auth-legal a, .auth-legal-links a { color: inherit; text-decoration: underline; }
@@ -3704,6 +3721,11 @@
 
 <!-- AUTH TOAST -->
 <div id="auth-toast"></div>
+<div id="signin-nudge" class="signin-nudge" role="status" hidden>
+  <span class="signin-nudge-text">Highlight saved on this device. Sign in to keep your highlights on all your devices.</span>
+  <button type="button" class="signin-nudge-btn" onclick="hideSigninNudge(); openAuthModal('signin')">Sign in</button>
+  <button type="button" class="signin-nudge-x" onclick="hideSigninNudge()" aria-label="Dismiss">✕</button>
+</div>
 
 <!-- AUTH MODAL -->
 <div id="auth-modal-overlay">
@@ -5339,7 +5361,13 @@ async function initAuth() {
       const isAnon = !u || (u.is_anonymous === true && !u.email && !(u.identities?.length));
       if (!isAnon) hasRealUser = true;
       updateAuthUI();
-      loadHighlights();
+      if (isAnon) loadHighlights();
+      // Outside this callback: awaiting Supabase calls inside onAuthStateChange can deadlock
+      else setTimeout(async () => {
+        const kept = await carryOverHighlights(u);
+        await loadHighlights();
+        if (kept) setTimeout(() => showAuthToast(`Kept ${kept} highlight${kept === 1 ? '' : 's'} from before you signed in ✓`), 1500);
+      }, 0);
       if (!isAnon && event === 'SIGNED_IN') {
         closeAuthModal();
         const email = u.email || u.identities?.[0]?.identity_data?.email || '';
@@ -5364,6 +5392,60 @@ function showAuthToast(msg) {
   t.classList.add('show');
   clearTimeout(t._timer);
   t._timer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+function isAnonUser(u) {
+  return !u || (u.is_anonymous === true && !u.email && !(u.identities?.length));
+}
+
+// ── Keep highlights made before signing in ──
+// Signing in switches to a different user, so highlights made anonymously would be left behind.
+// Just before sign-in they are copied to this device (Google sign-in leaves the page), and once the
+// real user is signed in they are added to that account. Rows the account already has win.
+const HL_CARRY_KEY = 'coc_hl_carry';
+const HL_CARRY_MAX_AGE = 24 * 3600 * 1000;
+
+function stashAnonHighlights() {
+  if (!currentAuthUser || !isAnonUser(currentAuthUser)) return;
+  const rows = Object.entries(HIGHLIGHT_CACHE).map(([key, e]) => {
+    const [book, chapter, verse] = key.split(':');
+    const ul = e.style === 'underline';
+    return { book, chapter: +chapter, verse: +verse, color: e.color, style: e.style || 'highlight',
+             ul_style: ul ? e.ulStyle : null, ul_weight: ul ? e.ulWeight : null,
+             tags: e.tags && e.tags.length ? e.tags : null };
+  });
+  if (rows.length) lsSet(HL_CARRY_KEY, JSON.stringify({ from: currentAuthUser.id, at: Date.now(), rows }));
+  else lsRemove(HL_CARRY_KEY);
+}
+
+// Returns how many highlights were added to the account
+async function carryOverHighlights(user) {
+  let carry = null;
+  try { carry = JSON.parse(lsGet(HL_CARRY_KEY) || 'null'); } catch (e) {}
+  if (!carry || !Array.isArray(carry.rows)) return 0;
+  if (carry.from === user.id || !(Date.now() - carry.at < HL_CARRY_MAX_AGE)) { lsRemove(HL_CARRY_KEY); return 0; }
+  const rows = carry.rows.map(r => ({ ...r, user_id: user.id }));
+  const { data, error } = await hlRequest(() => supa.from('highlights')
+    .upsert(rows, { onConflict: 'user_id,book,chapter,verse', ignoreDuplicates: true }).select('verse'));
+  if (error) { reportHighlightError('save', error); return 0; }   // keep the copy: retried at the next sign-in
+  lsRemove(HL_CARRY_KEY);
+  return (data || []).length;
+}
+
+// The first highlight made without an account: say where it is kept and offer to sign in (once)
+const SIGNIN_NUDGE_KEY = 'coc_signin_nudged';
+function maybeShowSigninNudge() {
+  if (!currentAuthUser || !isAnonUser(currentAuthUser) || lsGet(SIGNIN_NUDGE_KEY)) return;
+  lsSet(SIGNIN_NUDGE_KEY, '1');
+  const n = document.getElementById('signin-nudge');
+  if (!n) return;
+  n.hidden = false;
+  clearTimeout(n._timer);
+  n._timer = setTimeout(hideSigninNudge, 12000);
+}
+function hideSigninNudge() {
+  const n = document.getElementById('signin-nudge');
+  if (n) n.hidden = true;
 }
 
 function updateAuthUI() {
@@ -5463,6 +5545,7 @@ function setAuthMsg(msg, isError = false) {
 }
 
 async function signInWithGoogle() {
+  stashAnonHighlights();
   await supa.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: window.location.origin + '/bible-reader.html' }
@@ -5474,6 +5557,7 @@ async function doSignIn() {
   const pass  = document.getElementById('auth-password')?.value;
   if (!email || !pass) return setAuthMsg('Please enter email and password.', true);
   setAuthMsg('Signing in…');
+  stashAnonHighlights();
   const { error } = await supa.auth.signInWithPassword({ email, password: pass });
   if (error) return setAuthMsg(error.message, true);
   closeAuthModal();
@@ -5583,7 +5667,7 @@ async function setHighlight(book, chapter, verse, color, style, ulStyle, ulWeigh
           tags: existingTags.length ? existingTags : null },
         { onConflict: 'user_id,book,chapter,verse' })
     : supa.from('highlights').delete().match({ user_id: user.id, book, chapter, verse })));
-  if (!error) return;
+  if (!error) { if (color) maybeShowSigninNudge(); return; }
   // Undo the optimistic change so the page matches what is stored, unless the verse changed again since
   if (HIGHLIGHT_CACHE[key] === mine && currentAuthUser?.id === user.id) {
     if (previous) HIGHLIGHT_CACHE[key] = previous; else delete HIGHLIGHT_CACHE[key];

@@ -142,7 +142,8 @@ if (!base) {
   console.log('  skipped (set BASE_REF, e.g. origin/master, to check)');
 } else {
   const mergeBase = git('merge-base', base, 'HEAD');
-  const changed = git('diff', '--name-only', mergeBase, 'HEAD').split('\n').filter(Boolean);
+  // Against the working tree, so uncommitted changes count locally (in CI it equals HEAD)
+  const changed = git('diff', '--name-only', mergeBase).split('\n').filter(Boolean);
   // Mirrors the deploy workflow: these are never uploaded
   const deployed = changed.filter(f => !f.startsWith('.github/') && f !== 'handoff.md' && f !== 'CLAUDE.md');
   const version = src => +((src.match(/coc-bible-v(\d+)/) || [])[1] || 0);
